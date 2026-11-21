@@ -14,6 +14,9 @@ local casting, slots = ns.casting, ns.slots
 local UpdateSlot = ns.UpdateSlot
 if not NewFrame then return end -- (a file before this one didn't load)
 
+-- 1.14.2 has no secret values (see Frames.lua).
+local function issecretvalue() return false end
+
 ---------------------------------------------------------------------------
 -- Who's listed
 ---------------------------------------------------------------------------

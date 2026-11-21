@@ -296,7 +296,7 @@ local function NewPrompt()
     turnOff:SetPoint("BOTTOMRIGHT", frame, "BOTTOM", -6, 16)
     local keepOn = DialogButton(frame, "Keep On", function()
         frame:Hide()
-        EnemyFramesDB.warnOffscreen = false
+        EnemyFramesKronosDB.warnOffscreen = false
     end)
     keepOn:SetPoint("BOTTOMLEFT", frame, "BOTTOM", 6, 16)
     frame:SetHeight(text:GetStringHeight() + 69)
@@ -333,13 +333,13 @@ local function UpdateOnlyNames()
     local ONLY_NAMES = "nameplateShowOnlyNameForFriendlyPlayerUnits"
     if InCombatLockdown() then return end
     if ClickToTarget() and IsInInstance() then
-        if not EnemyFramesDB.onlyNamesSet and not C_CVar.GetCVarBool(ONLY_NAMES) then
+        if not EnemyFramesKronosDB.onlyNamesSet and not C_CVar.GetCVarBool(ONLY_NAMES) then
             C_CVar.SetCVar(ONLY_NAMES, "1")
-            EnemyFramesDB.onlyNamesSet = C_CVar.GetCVarBool(ONLY_NAMES) or nil
+            EnemyFramesKronosDB.onlyNamesSet = C_CVar.GetCVarBool(ONLY_NAMES) or nil
         end
-    elseif EnemyFramesDB.onlyNamesSet then
+    elseif EnemyFramesKronosDB.onlyNamesSet then
         if C_CVar.GetCVarBool(ONLY_NAMES) then C_CVar.SetCVar(ONLY_NAMES, "0") end
-        EnemyFramesDB.onlyNamesSet = nil
+        EnemyFramesKronosDB.onlyNamesSet = nil
     end
 end
 

@@ -32,6 +32,11 @@ local CORNER_LENGTH = 10
 local MARKER_TEXTURE = "Interface\\TargetingFrame\\UI-RaidTargetingIcons" -- 4 by 4 icons
 local MARKER_PLACES = { { "NAME", "Before the name" }, { "CENTER", "Center" }, { "TOPRIGHT", "Top right" },
     { "NONE", "Hidden" } }
+-- 1.14.2 has no atlases for these (probe run 1): the classic raid frame
+-- file and its texture coordinates (CompactUnitFrame.lua's texCoords).
+local RAID_HIGHLIGHTS = "Interface\\RaidFrame\\Raid-FrameHighlights"
+local AGGRO_COORDS = { 0.00781250, 0.55468750, 0.00781250, 0.27343750 }
+local TARGET_COORDS = { 0.00781250, 0.55468750, 0.28906250, 0.55468750 }
 local BACKGROUND_COLOR = COMPACT_UNIT_FRAME_FRIENDLY_HEALTH_COLOR_BG or CreateColor(0.1, 0.1, 0.1)
 local CAST_PLACES = { { "TOP", "Over the bar" }, { "BELOW", "Under the bar" } }
 local CAST_GAP = 1
@@ -43,9 +48,10 @@ local SOUNDS = {
     { "READY_CHECK", "Ready check", SOUNDKIT.READY_CHECK },
 }
 local SOUND_GAP = 2 -- seconds
--- Blizzard's nameplate icons for elites, rare elites and rares.
+-- Blizzard's nameplate icons for elites, rare elites and rares. 1.14.2 has
+-- only the gold and silver ones (probe run 1), so rares get the silver too.
 local CLASSIFICATION_ATLASES = { elite = "nameplates-icon-elite-gold", worldboss = "nameplates-icon-elite-gold",
-    rareelite = "nameplates-icon-elite-silver", rare = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Star" }
+    rareelite = "nameplates-icon-elite-silver", rare = "nameplates-icon-elite-silver" }
 local FOCUS_COLOR = NORMAL_FONT_COLOR
 local TARGET_SHARE = 0.4 -- of a bar, for the enemy's target's name
 -- Blizzard's Status Text choices, and the room each takes on a bar.
@@ -68,7 +74,8 @@ end
 -- nameplate. The raid frame's fill is shaded to half brightness, so its copy
 -- is flat.
 local BAR_TEXTURES = {
-    { "RAID", "Raid frame", "RaidFrame-Hp-Fill", FLAT },
+    -- (1.14.2 has no RaidFrame-Hp-Fill atlas: its raid frames use this file)
+    { "RAID", "Raid frame", "Interface\\RaidFrame\\Raid-Bar-Hp-Fill", FLAT },
     { "FLAT", "Flat", FLAT, FLAT },
     { "CLASSIC", "Classic", "Interface\\TargetingFrame\\UI-StatusBar", "Interface\\TargetingFrame\\UI-StatusBar" },
     { "SMOOTH", "Smooth", "Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar",
@@ -110,7 +117,7 @@ local defaults = {
     showLevel = false, questColor = false, threatWarning = false,
 }
 for key, color in pairs(COLORS) do defaults[key] = color end
-ns.db = defaults -- EnemyFramesDB once it's loaded
+ns.db = defaults -- EnemyFramesKronosDB once it's loaded
 
 ---------------------------------------------------------------------------
 -- Helpers
@@ -208,7 +215,7 @@ title:SetScript("OnDragStop", function()
     if ns.db.lockPosition then return end
     holder:StopMovingOrSizing()
     local point, _, relativePoint, x, y = holder:GetPoint()
-    EnemyFramesDB.position = { point = point, relativePoint = relativePoint, x = x, y = y }
+    EnemyFramesKronosDB.position = { point = point, relativePoint = relativePoint, x = x, y = y }
 end)
 
 -- The corner the grid grows from: top or bottom, left or right.
@@ -251,7 +258,7 @@ do
         if not dragged then return end
         dragged:StopMovingOrSizing()
         local point, _, relativePoint, x, y = dragged:GetPoint()
-        EnemyFramesDB[key] = { point = point, relativePoint = relativePoint, x = x, y = y }
+        EnemyFramesKronosDB[key] = { point = point, relativePoint = relativePoint, x = x, y = y }
     end)
     casterList.frame, casterList.spot, casterList.title = frame, spot, label
 end
@@ -266,8 +273,8 @@ local function UpdateScale()
         spot:SetScale(ns.db.frameScale)
         if ratio ~= 1 then
             local point, _, relativePoint, x, y = spot:GetPoint()
-            EnemyFramesDB[key] = { point = point, relativePoint = relativePoint, x = x * ratio, y = y * ratio }
-            PlaceGrid(EnemyFramesDB[key], spot)
+            EnemyFramesKronosDB[key] = { point = point, relativePoint = relativePoint, x = x * ratio, y = y * ratio }
+            PlaceGrid(EnemyFramesKronosDB[key], spot)
         end
     end
 end
@@ -282,6 +289,7 @@ ns.INTERRUPTED_SECONDS, ns.SOUNDS, ns.SOUND_GAP = INTERRUPTED_SECONDS, SOUNDS, S
 ns.CLASSIFICATION_ATLASES, ns.FOCUS_COLOR, ns.TARGET_SHARE = CLASSIFICATION_ATLASES, FOCUS_COLOR, TARGET_SHARE
 ns.HEALTH_TEXTS, ns.TOT, ns.defaults, ns.Active = HEALTH_TEXTS, TOT, defaults, Active
 ns.BAR_TEXTURES, ns.BAR_COLORS = BAR_TEXTURES, BAR_COLORS
+ns.RAID_HIGHLIGHTS, ns.AGGRO_COORDS, ns.TARGET_COORDS = RAID_HIGHLIGHTS, AGGRO_COORDS, TARGET_COORDS
 ns.FONTS, ns.OUTLINES = FONTS, OUTLINES
 ns.Choice, ns.TitleShown = Choice, TitleShown
 ns.ClickToTarget, ns.FrameSize, ns.IconSize, ns.NewFrame = ClickToTarget, FrameSize, IconSize, NewFrame

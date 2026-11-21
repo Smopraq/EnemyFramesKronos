@@ -1,18 +1,13 @@
-## Interface: 16001, 120100, 120105
-## Title: Enemy Frames
-## Notes: Raid frames for the enemies you're fighting: health, name, and a red border on the ones attacking you.
-## Author: Krelock
-## Version: 1.4.0
-## IconTexture: Interface\Icons\Ability_Warrior_DefensiveStance
-## Category: Combat
-## SavedVariables: EnemyFramesDB
+## Interface: 11402
+## Title: Enemy Frames (Kronos)
+## Notes: Raid frames for the enemies you're fighting: health, name, and a mark on the ones attacking you. Port of Enemy Frames 1.4.0 to the 1.14.2 client on a 1.12.1 server.
+## Author: Krelock (original), ported for 1.14.2
+## Version: 1.4.0-kronos.1
+## SavedVariables: EnemyFramesKronosDB
 
 Core.lua
 Frames.lua
 Auras.lua
 List.lua
-Test.lua
-Clicking.lua
-WhatsNew.lua
-Settings.lua
+Kronos.lua
 EnemyFrames.lua

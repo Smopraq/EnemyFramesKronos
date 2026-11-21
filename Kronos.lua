@@ -1,0 +1,37 @@
+-- What Test.lua, Clicking.lua and Settings.lua gave the other files, until
+-- they're ported (Phases 5-7). Until then the addon runs on its defaults and
+-- has no Test button.
+
+local _, ns = ...
+
+local AnchorGrid, FrameSize, holder, title = ns.AnchorGrid, ns.FrameSize, ns.holder, ns.title
+local ApplyStyle, PlaceCastBar, PlaceName, StyleAggro = ns.ApplyStyle, ns.PlaceCastBar, ns.PlaceName, ns.StyleAggro
+local ForEachListed, Layout, UpdateRole, UpdateThreat = ns.ForEachListed, ns.Layout, ns.UpdateRole, ns.UpdateThreat
+local byIndex = ns.byIndex
+if not (ns.NewFrame and ns.Layout and ns.UpdateSlot) then return end -- (a file before this one didn't load)
+
+-- From Test.lua: Bar size, Rows or Style changed.
+local function UpdateSize()
+    local width = FrameSize()
+    title:SetWidth(width)
+    holder:SetWidth(width)
+    AnchorGrid()
+    for _, slot in ipairs(byIndex) do
+        ApplyStyle(slot)
+        PlaceName(slot)
+        PlaceCastBar(slot)
+    end
+    Layout()
+end
+
+-- From Settings.lua: the Highlight setting or your role changed.
+local function OnAggroChanged()
+    UpdateRole()
+    for _, slot in ipairs(byIndex) do StyleAggro(slot) end
+    ForEachListed(UpdateThreat)
+end
+
+local function Nothing() end
+
+ns.UpdateSize, ns.OnAggroChanged = UpdateSize, OnAggroChanged
+ns.EndTest, ns.RetryDebuffLook, ns.RegisterSettings = Nothing, Nothing, Nothing
