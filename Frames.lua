@@ -33,6 +33,39 @@ local function SetHighlightArt(texture, coords)
     texture:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
 end
 
+-- A thin border around region: four lines of the given color and
+-- thickness, inside its edges, with a 1 pixel dark line just inside them so
+-- it reads against any bar color. Its own frame (shown by its alpha, like
+-- the textures it replaces), not faded with its parent.
+local function NewOutline(parent, region, r, g, b, a, size)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetAllPoints(region)
+    frame:SetFrameLevel(parent:GetFrameLevel() + 1)
+    frame:SetIgnoreParentAlpha(true)
+    frame:SetAlpha(0)
+    local function Line(inset, thickness, cr, cg, cb, ca, layer)
+        for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+            local line = frame:CreateTexture(nil, layer)
+            line:SetColorTexture(cr, cg, cb, ca)
+            local across = side == "TOP" or side == "BOTTOM"
+            local x, y = (side == "LEFT" and inset) or (side == "RIGHT" and -inset) or 0,
+                (side == "BOTTOM" and inset) or (side == "TOP" and -inset) or 0
+            if across then
+                line:SetPoint(side .. "LEFT", frame, side .. "LEFT", inset, y)
+                line:SetPoint(side .. "RIGHT", frame, side .. "RIGHT", -inset, y)
+                line:SetHeight(thickness)
+            else -- (between the top and bottom lines, so the corners aren't drawn twice)
+                line:SetPoint("TOP" .. side, frame, "TOP" .. side, x, -(inset + thickness))
+                line:SetPoint("BOTTOM" .. side, frame, "BOTTOM" .. side, x, inset + thickness)
+                line:SetWidth(thickness)
+            end
+        end
+    end
+    Line(0, size, r, g, b, a, "OVERLAY")
+    Line(size, 1, 0, 0, 0, 0.6, "ARTWORK")
+    return frame
+end
+
 -- The warning's color: Enemy Grid's yellow, orange next to a yellow highlight.
 local WARN_COLOR, WARN_COLOR_ALT = CreateColor(1, 1, 0), CreateColor(1, 0.5, 0)
 
@@ -353,27 +386,14 @@ local function NewCell()
     marker:SetTexture(MARKER_TEXTURE)
     marker:Hide()
 
-    -- Target, focus and mouseover borders: on the aggro frame, over the mark,
-    -- as Blizzard's raid frames draw them (and over the threat warning), but
-    -- never faded with it.
-    local selection = aggro:CreateTexture(nil, "OVERLAY")
-    SetHighlightArt(selection, TARGET_COORDS)
-    selection:SetAllPoints(cell)
-    selection:SetIgnoreParentAlpha(true)
-    selection:SetAlpha(0)
-
-    local focus = aggro:CreateTexture(nil, "OVERLAY", nil, -1)
-    SetHighlightArt(focus, TARGET_COORDS)
-    focus:SetVertexColor(FOCUS_COLOR:GetRGB())
-    focus:SetAllPoints(cell)
-    focus:SetIgnoreParentAlpha(true)
-    focus:SetAlpha(0)
-
-    local hover = aggro:CreateTexture(nil, "OVERLAY")
-    SetHighlightArt(hover, TARGET_COORDS)
-    hover:SetAllPoints(cell)
-    hover:SetIgnoreParentAlpha(true)
-    hover:SetAlpha(0)
+    -- Target, focus and mouseover borders: over the aggro mark (and the
+    -- threat warning), but never faded with it. 12.x drew the retail raid
+    -- frame's thin white border (an atlas 1.14.2 lacks); the classic file's
+    -- thick yellow highlight looked crude, so it's drawn here: thin lines.
+    local selection = NewOutline(aggro, cell, 1, 1, 1, 0.95, 2)
+    local focus = NewOutline(aggro, cell, FOCUS_COLOR.r, FOCUS_COLOR.g, FOCUS_COLOR.b, 0.9, 2)
+    local hover = NewOutline(aggro, cell, 1, 1, 1, 0.6, 1)
+    selection:SetFrameLevel(focus:GetFrameLevel() + 1) -- (your target's border over your focus's)
 
     -- Blizzard's low health warning, added on so the name stays white. The
     -- frame's alpha shows it, the texture's pulses (List.lua).
