@@ -1,0 +1,308 @@
+-- Who's listed: which enemies get a frame, in what order, and where each
+-- frame goes. Also the mouseover border, the low health pulse and casters.
+--
+-- Sections: Who's listed, Mouseover and pulse, Layout, Refresh, Casters.
+
+local _, ns = ...
+
+local Active, FrameSize, GridCorner, ICON_GAP = ns.Active, ns.FrameSize, ns.GridCorner, ns.ICON_GAP
+local IconSize, MAX_DISPEL, NewFrame, TitleShown = ns.IconSize, ns.MAX_DISPEL, ns.NewFrame, ns.TitleShown
+local SOUNDS, SOUND_GAP, TITLE, TOT, casterList = ns.SOUNDS, ns.SOUND_GAP, ns.TITLE, ns.TOT, ns.casterList
+local grid, holder, title = ns.grid, ns.holder, ns.title
+local CastRoom, HideCast, Park, Present, byIndex = ns.CastRoom, ns.HideCast, ns.Park, ns.Present, ns.byIndex
+local casting, slots = ns.casting, ns.slots
+local UpdateSlot = ns.UpdateSlot
+if not NewFrame then return end -- (a file before this one didn't load)
+
+---------------------------------------------------------------------------
+-- Who's listed
+---------------------------------------------------------------------------
+
+-- A secret answer can't be told, so it counts as no.
+local function IsTarget(unit)
+    local isTarget = UnitIsUnit(unit, "target")
+    return not issecretvalue(isTarget) and isTarget
+end
+
+-- Hide minor enemies: the game's Minor enemies (Options > Nameplates),
+-- classification "minus". Their nameplates keep Blizzard's click area
+-- (Clicking.lua). A secret classification keeps the enemy.
+local function LeftOut(unit)
+    if not ns.db.hideMinor then return false end
+    local classification = UnitClassification(unit)
+    return not issecretvalue(classification) and classification == "minus"
+end
+
+-- In a fight (or not, with Show enemies not in combat), or your target. Not
+-- if someone outside your group tagged it. None of these calls is secret.
+local function IsFighting(unit)
+    return Active() and UnitCanAttack("player", unit) and (ns.db.showIdle or UnitAffectingCombat(unit) or IsTarget(unit))
+        and not UnitIsTapDenied(unit)
+        and not LeftOut(unit)
+end
+
+local listed = {} -- the slots shown, in the order their enemies joined
+local listedSet = {} -- listedSet[slot] while it's in listed
+ns.testing = false -- the Test button's samples show instead
+local samples = {}
+
+---------------------------------------------------------------------------
+-- Mouseover and pulse
+---------------------------------------------------------------------------
+
+-- The enemy under the mouse gets the white border, as Blizzard's nameplates
+-- give it. Matched by nameplate: addon code may only compare "player" or
+-- "target" with any unit. The game says when a unit comes under the mouse,
+-- not when it goes, so a watcher runs while a border shows.
+local UpdateHover
+do
+    local hoverSlot, hoverPlate
+    local watcher = CreateFrame("Frame")
+    watcher:Hide()
+    function UpdateHover()
+        local plate = ns.db.showHover and C_NamePlate.GetNamePlateForUnit("mouseover")
+        local found
+        if plate then
+            for _, slot in ipairs(listed) do
+                if C_NamePlate.GetNamePlateForUnit(slot.unit) == plate then found = slot break end
+            end
+        end
+        if hoverSlot and hoverSlot ~= found then hoverSlot.hover:SetAlpha(0) end
+        if found then found.hover:SetAlpha(1) end
+        hoverSlot, hoverPlate = found, found and plate
+        watcher:SetShown(found ~= nil)
+    end
+    watcher:SetScript("OnUpdate", function()
+        if C_NamePlate.GetNamePlateForUnit("mouseover") ~= hoverPlate then UpdateHover() end
+    end)
+end
+
+-- Blizzard's low health pulse: 1 to 0.15 and back, 0.5236 s each way. A
+-- child of the grid, so it only runs while the grid shows.
+do
+    local pulse = NewFrame("Frame", grid)
+    pulse:SetScript("OnUpdate", function()
+        if not ns.db.lowHealthGlow then return end
+        local phase = GetTime() / 0.5236 % 2
+        if phase > 1 then phase = 2 - phase end
+        local alpha = 1 - 0.85 * phase
+        for _, slot in ipairs(listed) do slot.lowHealthGlow:SetAlpha(alpha) end
+        if ns.testing then
+            for _, sample in ipairs(samples) do sample.lowHealthGlow:SetAlpha(alpha) end
+        end
+    end)
+end
+
+---------------------------------------------------------------------------
+-- Layout
+---------------------------------------------------------------------------
+
+local function GroupInCombat()
+    if UnitAffectingCombat("player") then return true end
+    local prefix, count = "party", GetNumSubgroupMembers()
+    if IsInRaid() then prefix, count = "raid", GetNumGroupMembers() end
+    for i = 1, count do
+        if UnitAffectingCombat(prefix .. i) then return true end
+    end
+    return false
+end
+
+-- The room right of a bar that its icons can take (and in the target of
+-- target style the cast bar under them), so the next column starts after it.
+local function IconRoom()
+    local room, size = 0, IconSize()
+    if ns.db.showDebuffs then room = room + ICON_GAP + ns.db.maxDebuffs * (size + 1) end
+    if ns.db.showDispellable then room = room + ICON_GAP + MAX_DISPEL * (size + 1) end
+    if ns.db.style == "TOT" and ns.db.showCasts and ns.db.castPosition ~= "BELOW" then
+        room = math.max(room, ICON_GAP + TOT.castWidth)
+    end
+    return room
+end
+
+-- One list in its frame, in columns of Rows. The title goes over the first
+-- column's bar (with columns growing left, the right column's). width and
+-- height: a column's and a row's; left: the crowd control icon's room, which
+-- the first column leaves out (its icon hangs outside).
+local function PlaceList(list, frame, label, name, width, height, left)
+    local rows, count = ns.db.rows, #list
+    local columns, rowsShown = math.ceil(count / rows), math.min(count, rows)
+    local up = ns.db.rowGrowth == "UP"
+    local titleRoom = TitleShown() and TITLE or 0
+    for index, slot in ipairs(list) do
+        local column, row = math.floor((index - 1) / rows), (index - 1) % rows
+        if up then row = rowsShown - 1 - row end
+        if ns.db.columnGrowth == "LEFT" then column = columns - 1 - column end
+        slot.cell:ClearAllPoints()
+        slot.cell:SetPoint("TOPLEFT", frame, "TOPLEFT", column * width, -(up and 0 or titleRoom) - row * height)
+        slot.cell:Show()
+    end
+    label:ClearAllPoints()
+    label:SetPoint(GridCorner(), ns.db.columnGrowth == "LEFT" and -IconRoom() or 0, 0)
+    label:SetText(ns.db.showCount and count > 0 and ("%s (%d)"):format(name, count) or name)
+    if count > 0 then
+        frame:SetSize(columns * width - ns.db.spacing - left, titleRoom + rowsShown * height - ns.db.spacing)
+    end
+end
+
+-- The listed enemies, or the samples. Frames not shown are parked, so their
+-- click areas don't stay where they were. With Casters in their own list,
+-- the Casters list goes next to the main one (where the main one would be
+-- when it's empty), or on its own spot.
+local function Layout()
+    local left = ns.db.showCC and ns.db.ccBreakableOnly and IconSize() + ICON_GAP or 0
+    local frameWidth, frameHeight = FrameSize()
+    if ns.db.style ~= "TOT" then frameHeight = math.max(frameHeight, IconSize()) end -- (icons bigger than the bar)
+    local width, height = left + frameWidth + IconRoom() + ns.db.spacing, frameHeight + CastRoom() + ns.db.spacing
+    local shown = listed
+    if ns.testing or (ns.db.groupCombatOnly and not GroupInCombat()) then
+        shown = ns.testing and samples or {}
+        for _, slot in ipairs(listed) do Park(slot.cell) end
+    end
+    local main, casters = shown, {}
+    if ns.db.castersOwnList then
+        main = {}
+        for _, slot in ipairs(shown) do
+            if slot.caster then casters[#casters + 1] = slot else main[#main + 1] = slot end
+        end
+    end
+    PlaceList(main, grid, title, ENEMY, width, height, left)
+    PlaceList(casters, casterList.frame, casterList.title, "Casters", width, height, left)
+    title:SetShown(TitleShown() and (#main > 0 or #casters == 0))
+    casterList.title:SetShown(TitleShown())
+    grid:SetShown(#main + #casters > 0)
+    if #main == 0 and #casters > 0 then grid:SetSize(1, 1) end -- (shown: the casters' bars are its children)
+    local frame, corner = casterList.frame, GridCorner()
+    frame:ClearAllPoints()
+    if ns.db.castersPlace == "MOVABLE" then
+        frame:SetPoint(corner, casterList.spot, corner)
+    elseif #main == 0 then
+        frame:SetPoint(corner, holder, corner)
+    else
+        local leftward = ns.db.columnGrowth == "LEFT"
+        local gap = ns.db.spacing + left
+        frame:SetPoint(corner, grid, (ns.db.rowGrowth == "UP" and "BOTTOM" or "TOP") .. (leftward and "LEFT" or "RIGHT"),
+            leftward and -gap or gap, 0)
+    end
+    frame:SetShown(#casters > 0)
+end
+
+---------------------------------------------------------------------------
+-- Refresh
+---------------------------------------------------------------------------
+
+local lastSound = -SOUND_GAP
+
+local function SoundKit()
+    for _, choice in ipairs(SOUNDS) do
+        if choice[1] == ns.db.joinSoundKit then return choice[3] end
+    end
+    return SOUNDS[1][3]
+end
+
+local MoveCasterUp -- (below)
+
+-- Listed enemies keep their places, new ones go at the end. gone: a unit
+-- whose nameplate is being removed (the game still has it then).
+local function Refresh(gone)
+    local kept, isListed, joined, joinedCasting = {}, {}, false, {}
+    for _, slot in ipairs(listed) do
+        if slot.unit ~= gone and IsFighting(slot.unit) then
+            kept[#kept + 1] = slot
+            isListed[slot] = true
+        end
+    end
+    for _, slot in ipairs(byIndex) do
+        if not isListed[slot] and slot.unit ~= gone and IsFighting(slot.unit) then
+            UpdateSlot(slot)
+            kept[#kept + 1] = slot
+            isListed[slot] = true
+            joined = joined or UnitAffectingCombat(slot.unit)
+            if (ns.db.castersFirst or ns.db.castersOwnList)
+                and (Present(UnitCastingInfo(slot.unit)) or Present(UnitChannelInfo(slot.unit))) then
+                joinedCasting[#joinedCasting + 1] = slot
+            end
+        end
+    end
+    -- At most every few seconds, so a big pull plays it once.
+    if joined and ns.db.joinSound and GetTime() - lastSound >= SOUND_GAP and UnitAffectingCombat("player") then
+        lastSound = GetTime()
+        PlaySound(SoundKit())
+    end
+    for _, slot in ipairs(byIndex) do
+        if not isListed[slot] then slot.caster, slot.casterPending = nil, nil end -- (a new enemy on that nameplate)
+        -- Also a casting one whose frame was already hidden, or its cast
+        -- would keep updating.
+        if not isListed[slot] and (slot.cell:IsShown() or casting[slot]) then
+            Park(slot.cell)
+            HideCast(slot)
+        end
+    end
+    listed, listedSet = kept, isListed
+    Layout()
+    UpdateHover()
+    for _, slot in ipairs(joinedCasting) do MoveCasterUp(slot) end
+end
+
+---------------------------------------------------------------------------
+-- Casters
+---------------------------------------------------------------------------
+-- An enemy that casts is a caster until it leaves the list: it goes to the
+-- Casters list, or to the top. Not while the mouse is over the lists: a bar
+-- moving under a click would target the wrong enemy.
+
+do
+    local waiting = {} -- in the order they started casting
+    local waiter = CreateFrame("Frame")
+    waiter:Hide()
+    local function MouseOverLists()
+        return grid:IsMouseOver() or casterList.frame:IsMouseOver()
+    end
+    local function MoveUp()
+        waiter:Hide()
+        for _, slot in ipairs(waiting) do
+            if slot.casterPending then -- still the same enemy
+                slot.casterPending, slot.caster = nil, true
+                for i, other in ipairs(ns.db.castersFirst and listed or {}) do
+                    if other == slot then
+                        table.remove(listed, i)
+                        table.insert(listed, 1, slot) -- the latest caster ends up first
+                        break
+                    end
+                end
+            end
+        end
+        waiting = {}
+        Layout()
+    end
+    waiter:SetScript("OnUpdate", function()
+        if not MouseOverLists() then MoveUp() end
+    end)
+    function MoveCasterUp(slot)
+        if not (ns.db.castersFirst or ns.db.castersOwnList) then
+            slot.caster = true -- known, for when the setting is turned on
+            return
+        end
+        if slot.caster and not ns.db.castersFirst then return end -- already in the Casters list
+        slot.casterPending = true
+        waiting[#waiting + 1] = slot -- twice is fine: the last move decides
+        if MouseOverLists() then waiter:Show() else MoveUp() end
+    end
+end
+
+local function ForEachListed(update)
+    for _, slot in ipairs(listed) do update(slot) end
+end
+
+local function ListedSlot(unit)
+    local slot = slots[unit]
+    if slot and listedSet[slot] then return slot end
+end
+
+-- Whether a nameplate unit joined or left since the last refresh.
+local function Changed(unit)
+    return slots[unit] ~= nil and IsFighting(unit) ~= (ListedSlot(unit) ~= nil)
+end
+
+ns.LeftOut, ns.samples, ns.UpdateHover, ns.Layout, ns.SoundKit = LeftOut, samples, UpdateHover, Layout, SoundKit
+ns.MoveCasterUp, ns.Refresh, ns.ForEachListed, ns.ListedSlot = MoveCasterUp, Refresh, ForEachListed, ListedSlot
+ns.Changed = Changed

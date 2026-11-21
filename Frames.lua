@@ -1,0 +1,1068 @@
+-- One frame per enemy: a bar in Blizzard's raid frame look (or Blizzard's
+-- target of target frame), and what keeps each part up to date. An enemy's
+-- health, threat, name and casts can be secret values: addon code can't read
+-- them, only hand them to a bar, a text or SetAlphaFromBoolean.
+--
+-- Sections: A frame's parts, The frames, Updates, Casts.
+
+local _, ns = ...
+
+local BACKGROUND_COLOR, ColorRGB = ns.BACKGROUND_COLOR, ns.ColorRGB
+local CAST_GAP, CLASSIFICATION_ATLASES, CORNER_LENGTH = ns.CAST_GAP, ns.CLASSIFICATION_ATLASES, ns.CORNER_LENGTH
+local ClickToTarget, FADED, FOCUS_COLOR, FrameSize = ns.ClickToTarget, ns.FADED, ns.FOCUS_COLOR, ns.FrameSize
+local GIANT, HEALTH_TEXTS, ICON_GAP = ns.GIANT, ns.HEALTH_TEXTS, ns.ICON_GAP
+local INTERRUPTED_SECONDS, MARKER_TEXTURE, MAX = ns.INTERRUPTED_SECONDS, ns.MARKER_TEXTURE, ns.MAX
+local MUTED, NewFrame, TARGET_SHARE, TOT, grid = ns.MUTED, ns.NewFrame, ns.TARGET_SHARE, ns.TOT, ns.grid
+local BAR_TEXTURES, FLAT, FONTS, Choice, IconSize = ns.BAR_TEXTURES, ns.FLAT, ns.FONTS, ns.Choice, ns.IconSize
+if not NewFrame then return end -- (a file before this one didn't load)
+
+-- The warning's color: Enemy Grid's yellow, orange next to a yellow highlight.
+local WARN_COLOR, WARN_COLOR_ALT = CreateColor(1, 1, 0), CreateColor(1, 0.5, 0)
+
+---------------------------------------------------------------------------
+-- A frame's parts
+---------------------------------------------------------------------------
+
+local function ShowTooltip(cell)
+    GameTooltip_SetDefaultAnchor(GameTooltip, cell)
+    if GameTooltip:SetUnit(cell.unit) then GameTooltip:Show() end
+end
+
+local function HideTooltip()
+    GameTooltip:FadeOut()
+end
+
+-- A hidden frame goes far off screen too, so a click area pinned to it can't
+-- catch clicks where it was.
+local function Park(cell)
+    cell:Hide()
+    cell:ClearAllPoints()
+    cell:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", -10 * GIANT, -10 * GIANT)
+end
+
+-- One set of parts per aggro style, on one frame whose alpha shows the mark.
+-- They're on ARTWORK, so the target and focus borders (OVERLAY) go over them.
+local function NewAggro(cell, top, name)
+    local aggro = NewFrame("Frame", top)
+    aggro:SetAllPoints(cell)
+    aggro:SetAlpha(0)
+    local parts = { edges = {}, corners = {} }
+    -- across: along the top or bottom.
+    for _, edge in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
+        { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local line = aggro:CreateTexture(nil, "ARTWORK")
+        line:SetPoint(edge[1])
+        line:SetPoint(edge[2])
+        parts.edges[#parts.edges + 1] = { texture = line, across = edge[1]:sub(1, 3) == edge[2]:sub(1, 3) }
+    end
+    for _, corner in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
+        for _, across in ipairs({ true, false }) do
+            local arm = aggro:CreateTexture(nil, "ARTWORK")
+            arm:SetPoint(corner)
+            parts.corners[#parts.corners + 1] = { texture = arm, across = across }
+        end
+    end
+    parts.glow = aggro:CreateTexture(nil, "ARTWORK")
+    parts.glow:SetAtlas("RaidFrame-AgroFrame")
+    parts.glow:SetAllPoints(cell)
+    parts.stripe = aggro:CreateTexture(nil, "ARTWORK")
+    parts.stripe:SetPoint("TOPLEFT")
+    parts.stripe:SetPoint("BOTTOMLEFT")
+    -- The Name color style: a colored copy over the white name.
+    parts.name = aggro:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    parts.name:SetAllPoints(name)
+    parts.name:SetJustifyH("LEFT")
+    parts.name:SetWordWrap(false)
+    return aggro, parts
+end
+
+-- The target of target frame's own InCombat glow, which Blizzard's unit frames
+-- use to show threat. Its art sits 2 left and 1 up of the frame's. Drawn
+-- twice, so the name's part is left out: the ring (cut round) and the bars.
+local function NewGlows(frame)
+    local glows = {}
+    for i, area in ipairs({ { 2, -0.4, 47, -45.4, "CircleMask" }, { 44, -15.25, 124, -53 } }) do
+        local glow = frame:CreateTexture(nil, "ARTWORK", nil, 3)
+        glow:SetAtlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn-InCombat", true)
+        glow:SetPoint("CENTER", -2, 1)
+        glow:SetAlpha(0)
+        local glowMask = frame:CreateMaskTexture()
+        if area[5] then
+            glowMask:SetAtlas(area[5])
+        else
+            glowMask:SetTexture("Interface\\Buttons\\WHITE8X8", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        end
+        glowMask:SetPoint("TOPLEFT", frame, "TOPLEFT", area[1], area[2])
+        glowMask:SetPoint("BOTTOMRIGHT", frame, "TOPLEFT", area[3], area[4])
+        glow:AddMaskTexture(glowMask)
+        glows[i] = glow
+    end
+    return glows
+end
+
+-- The Font, Text size and Text outline settings over a text's font object,
+-- which has the right font file for the game's language. sized: it takes the
+-- Text size. Blizzard's other fonts have no Korean or Chinese letters. A font
+-- set on a text stays over its font object, so all three are set every time,
+-- from the font object's own (the text's would be the last ones set).
+local function FontFile()
+    local locale = GetLocale()
+    if locale == "koKR" or locale == "zhCN" or locale == "zhTW" then return nil end
+    local choice = Choice(FONTS, ns.db.font)
+    return locale == "ruRU" and choice[4] or choice[3]
+end
+local function ApplyFont(text, fontObject, sized)
+    local objectFile, objectSize, objectFlags = fontObject:GetFont()
+    local outline = ns.db.textOutline
+    text:SetFontObject(fontObject)
+    text:SetFont(FontFile() or objectFile, sized and ns.db.textSize or objectSize, outline == "NONE" and objectFlags or outline)
+end
+
+-- Room for "60" or "??" at the Text size.
+local function LevelWidth()
+    return math.ceil(ns.db.textSize * 1.4)
+end
+
+-- On a bar, from the left: raid marker, elite icon, level, name; at the right
+-- end, who it's attacking and the health text. In the target of target style
+-- the name is right of the portrait, the marker on the portrait, and who it's
+-- attacking above the icons.
+local function PlaceName(slot)
+    local tot = ns.db.style == "TOT"
+    local left, right = 4, -4
+    if tot then left = 44 end -- the portrait's right edge, + 2
+    if not tot and ns.db.markerPosition == "NAME" and slot.marker:IsShown() then left = left + ns.db.markerSize + 1 end
+    local classification = slot.classification
+    if classification:IsShown() then left = left + ns.db.markerSize + 1 end
+    local level = slot.level
+    if level:IsShown() then left = left + LevelWidth() + 2 end
+    local targetName = slot.targetName
+    targetName:ClearAllPoints()
+    if tot then
+        targetName:SetPoint("BOTTOMLEFT", slot.cell, "TOPRIGHT", ICON_GAP, TOT.auraY)
+        targetName:SetWidth(TOT.castWidth)
+        targetName:SetJustifyH("LEFT")
+    else
+        local targetWidth = math.floor((ns.db.barWidth - 8) * TARGET_SHARE)
+        targetName:SetPoint("RIGHT", slot.cell, "RIGHT", right, 0)
+        targetName:SetWidth(targetWidth)
+        targetName:SetJustifyH("RIGHT")
+        if targetName:IsShown() then right = right - targetWidth - 4 end
+    end
+    local healthWidth = 0
+    for _, choice in ipairs(HEALTH_TEXTS) do
+        if choice[1] == ns.db.healthText then healthWidth = choice[3] end
+    end
+    slot.healthText:ClearAllPoints()
+    slot.healthText:SetPoint("RIGHT", slot.cell, "RIGHT", right, 0)
+    slot.healthText:SetWidth(healthWidth)
+    if slot.healthText:IsShown() then right = right - healthWidth - 2 end
+    local mode = ns.db.healthText
+    slot.totText.center:SetShown(tot and (mode == "NUMERIC" or mode == "PERCENT"))
+    slot.totText.left:SetShown(tot and mode == "BOTH")
+    slot.totText.right:SetShown(tot and mode == "BOTH")
+    slot.name:ClearAllPoints()
+    if tot then
+        slot.name:SetPoint("TOPLEFT", slot.cell, "TOPLEFT", left, -5)
+        slot.name:SetSize(TOT.width - 8 - left, 10) -- Blizzard's 68 x 10
+    else
+        slot.name:SetPoint("LEFT", slot.cell, "LEFT", left, 0)
+        slot.name:SetPoint("RIGHT", slot.cell, "RIGHT", right, 0)
+    end
+    level:ClearAllPoints()
+    level:SetPoint("RIGHT", slot.name, "LEFT", -2, 0)
+    level:SetWidth(LevelWidth())
+    local beforeName = level:IsShown() and level or slot.name
+    classification:SetSize(ns.db.markerSize, ns.db.markerSize)
+    classification:ClearAllPoints()
+    classification:SetPoint("RIGHT", beforeName, "LEFT", -1, 0)
+    local marker = slot.marker
+    marker:SetSize(ns.db.markerSize, ns.db.markerSize)
+    marker:ClearAllPoints()
+    if tot then
+        marker:SetPoint("CENTER", slot.tot.portrait, "TOP")
+    elseif ns.db.markerPosition == "NAME" then
+        marker:SetPoint("RIGHT", classification:IsShown() and classification or beforeName, "LEFT", -1, 0)
+    elseif ns.db.markerPosition == "CENTER" then
+        marker:SetPoint("CENTER", slot.cell)
+    else
+        marker:SetPoint("TOPRIGHT", slot.cell, "TOPRIGHT", -3, -3)
+    end
+end
+
+-- Blizzard's nameplate cast bar, from its own textures: icon (or the shield
+-- when it can't be interrupted), bar, spark, spell name, and the glow that
+-- flashes while it can be interrupted.
+local function NewCastBar(slot)
+    local frame = NewFrame("Frame", slot.cell)
+    frame:SetFrameLevel(slot.health:GetFrameLevel() + 5) -- over the name and the aggro mark
+    frame:Hide()
+    -- flash's alpha shows the glow; the glow's own alpha flashes.
+    local flash = NewFrame("Frame", frame)
+    flash:SetAllPoints()
+    flash:SetFrameLevel(frame:GetFrameLevel())
+    local glow = flash:CreateTexture(nil, "BACKGROUND")
+    glow:SetAtlas("ui-hud-nameplates-importantcast")
+    glow:SetPoint("TOPLEFT", -2, 2)
+    glow:SetPoint("BOTTOMRIGHT", 2, -2)
+    local icon = frame:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT")
+    icon:SetPoint("BOTTOMLEFT")
+    local shield = frame:CreateTexture(nil, "ARTWORK", nil, 1)
+    shield:SetAtlas("nameplates-InterruptShield")
+    shield:SetAllPoints(icon)
+    local bar = NewFrame("StatusBar", frame)
+    bar:SetStatusBarTexture("ui-castingbar-filling-standard")
+    local background = bar:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints()
+    -- The gray of an uninterruptible channel goes under the fill, of a cast over it.
+    local grayBackground = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
+    grayBackground:SetAtlas("ui-castingbar-uninterruptable")
+    grayBackground:SetAllPoints()
+    local grayFill = bar:CreateTexture(nil, "ARTWORK")
+    grayFill:SetAtlas("ui-castingbar-uninterruptable")
+    local spark = bar:CreateTexture(nil, "OVERLAY")
+    spark:SetAtlas("ui-castingbar-pip")
+    spark:SetBlendMode("ADD")
+    local text = bar:CreateFontString(nil, "OVERLAY", "SystemFont_NamePlateCastBar")
+    text:SetPoint("LEFT", 2, 0)
+    text:SetPoint("RIGHT", -2, 0)
+    text:SetJustifyH("LEFT")
+    text:SetWordWrap(false)
+    return { frame = frame, flash = flash, glow = glow, icon = icon, shield = shield, bar = bar, background = background,
+        grayBackground = grayBackground, grayFill = grayFill, spark = spark, text = text }
+end
+
+-- The room a cast bar under the bar takes, so the next row starts below it.
+local function CastRoom()
+    if ns.db.showCasts and ns.db.castPosition == "BELOW" then return ns.db.castHeight + CAST_GAP end
+    return 0
+end
+
+-- Over the bar (as tall as it) or under it. In the target of target style,
+-- "over" is right of the frame, under its icons.
+local function PlaceCastBar(slot)
+    local cast, height = slot.cast, ns.db.castHeight
+    local frame = cast.frame
+    frame:ClearAllPoints()
+    if ns.db.castPosition == "BELOW" then
+        frame:SetPoint("TOPLEFT", slot.cell, "BOTTOMLEFT", 0, -CAST_GAP)
+        frame:SetPoint("TOPRIGHT", slot.cell, "BOTTOMRIGHT", 0, -CAST_GAP)
+    elseif ns.db.style == "TOT" then
+        frame:SetPoint("TOPLEFT", slot.cell, "TOPRIGHT", ICON_GAP, TOT.auraY - IconSize() - ICON_GAP)
+        frame:SetWidth(TOT.castWidth)
+    else
+        height = ns.db.barHeight - 2
+        frame:SetPoint("TOPLEFT", slot.cell, "TOPLEFT", 1, -1)
+        frame:SetPoint("TOPRIGHT", slot.cell, "TOPRIGHT", -1, -1)
+    end
+    frame:SetHeight(height)
+    cast.icon:SetWidth(height)
+    cast.icon:SetShown(ns.db.castIcon)
+    cast.shield:SetShown(ns.db.castIcon)
+    cast.bar:ClearAllPoints()
+    cast.bar:SetPoint("TOPLEFT", ns.db.castIcon and height or 0, 0)
+    cast.bar:SetPoint("BOTTOMRIGHT")
+    cast.spark:SetSize(4, height)
+    cast.text:SetShown(ns.db.castText)
+end
+
+-- An atlas, or a file (its path has a backslash). A file after an atlas would
+-- keep the atlas's part of its sheet, so that's reset first, as Blizzard does.
+local function SetArt(texture, asset)
+    texture:ResetTexCoord()
+    if asset:find("\\", 1, true) then texture:SetTexture(asset) else texture:SetAtlas(asset) end
+end
+
+-- The By health color's layers over a bar's fill: yellow over the green, red
+-- over that, each as opaque as the health is low (UpdateHealth).
+local function NewGradient(bar, layer)
+    local fill = bar:GetStatusBarTexture()
+    local gradient = {}
+    for i, key in ipairs({ "mid", "low" }) do
+        local texture = bar:CreateTexture(nil, layer, nil, i)
+        texture:SetAllPoints(fill)
+        texture:Hide()
+        gradient[key] = texture
+    end
+    bar.gradient = gradient
+end
+
+-- The Bar texture setting, or the target of target frame's health bar cut by
+-- the mask Blizzard uses on it (its party frames').
+local function StyleBar(bar)
+    local tot = ns.db.style == "TOT"
+    local art = Choice(BAR_TEXTURES, ns.db.barTexture)[3]
+    bar:SetStatusBarTexture(tot and TOT.bar .. "Health" or art)
+    for _, layer in pairs(bar.gradient) do SetArt(layer, art) end
+    if tot and not bar.mask then
+        bar.mask = bar:CreateMaskTexture()
+        bar.mask:SetAtlas("UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health-Mask", true)
+        bar.mask:SetPoint("TOPLEFT", TOT.maskAt[1], TOT.maskAt[2])
+    end
+    if tot ~= (bar.masked == true) then
+        local fill = bar:GetStatusBarTexture()
+        if tot then fill:AddMaskTexture(bar.mask) else fill:RemoveMaskTexture(bar.mask) end
+        bar.masked = tot
+    end
+end
+
+-- A new frame, parked.
+local function NewCell()
+    local cell = NewFrame("Frame", grid)
+    cell:SetSize(FrameSize())
+    Park(cell)
+
+    -- Everything shown is on the health bar: Blizzard's raid frames draw the
+    -- bar at the frame's own level, which needs the protected SetUsingParentLevel.
+    local health = NewFrame("StatusBar", cell)
+    health:SetPoint("TOPLEFT", 1, -1)
+    health:SetPoint("BOTTOMRIGHT", -1, 1)
+    health:SetStatusBarTexture("RaidFrame-Hp-Fill")
+    health:GetStatusBarTexture():SetDrawLayer("BORDER")
+    NewGradient(health, "BORDER")
+
+    -- Solid black, so the world doesn't show through, even on a faded frame.
+    local backing = health:CreateTexture(nil, "BACKGROUND", nil, -8)
+    backing:SetAllPoints(cell)
+    backing:SetColorTexture(0, 0, 0, 1)
+    backing:SetIgnoreParentAlpha(true)
+
+    local background = health:CreateTexture(nil, "BACKGROUND")
+    background:SetAtlas("raidframe-hp-bg-white")
+    background:SetAllPoints(cell)
+    background:SetVertexColor(BACKGROUND_COLOR:GetRGB())
+
+    -- Name and borders sit a frame higher, so the colored bar in the enemy's
+    -- nameplate (Clicking.lua) goes between them and this bar.
+    local top = NewFrame("Frame", health)
+    top:SetAllPoints(cell)
+    top:SetFrameLevel(health:GetFrameLevel() + 2)
+
+    local name = top:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    name:SetJustifyH("LEFT")
+    name:SetWordWrap(false)
+
+    local aggro, aggroParts = NewAggro(cell, top, name)
+    aggro:SetFrameLevel(top:GetFrameLevel() + 2) -- over the threat warning's mark (NewWarning)
+
+    local marker = top:CreateTexture(nil, "OVERLAY")
+    marker:SetTexture(MARKER_TEXTURE)
+    marker:Hide()
+
+    -- Target, focus and mouseover borders: on the aggro frame, over the mark,
+    -- as Blizzard's raid frames draw them (and over the threat warning), but
+    -- never faded with it.
+    local selection = aggro:CreateTexture(nil, "OVERLAY")
+    selection:SetAtlas("RaidFrame-TargetFrame")
+    selection:SetAllPoints(cell)
+    selection:SetIgnoreParentAlpha(true)
+    selection:SetAlpha(0)
+
+    local focus = aggro:CreateTexture(nil, "OVERLAY", nil, -1)
+    focus:SetAtlas("RaidFrame-TargetFrame")
+    focus:SetVertexColor(FOCUS_COLOR:GetRGB())
+    focus:SetAllPoints(cell)
+    focus:SetIgnoreParentAlpha(true)
+    focus:SetAlpha(0)
+
+    local hover = aggro:CreateTexture(nil, "OVERLAY")
+    hover:SetAtlas("RaidFrame-TargetFrame")
+    hover:SetAllPoints(cell)
+    hover:SetIgnoreParentAlpha(true)
+    hover:SetAlpha(0)
+
+    -- Blizzard's low health warning, added on so the name stays white. The
+    -- frame's alpha shows it, the texture's pulses (List.lua).
+    local lowHealth = NewFrame("Frame", top)
+    lowHealth:SetAllPoints(cell)
+    lowHealth:SetAlpha(0)
+    local lowHealthGlow = lowHealth:CreateTexture(nil, "BACKGROUND")
+    lowHealthGlow:SetTexture("Interface\\FullScreenTextures\\LowHealth")
+    lowHealthGlow:SetBlendMode("ADD")
+    lowHealthGlow:SetAllPoints()
+    -- In the target of target style it's cut round, inside the portrait.
+    local lowHealthMask = lowHealth:CreateMaskTexture()
+    lowHealthMask:SetAtlas("CircleMask")
+    lowHealthMask:SetAllPoints()
+
+    local classification = top:CreateTexture(nil, "OVERLAY")
+    classification:Hide()
+
+    local targetName = top:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    targetName:SetJustifyH("RIGHT")
+    targetName:SetWordWrap(false)
+    targetName:Hide()
+
+    local healthText = top:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    healthText:SetJustifyH("RIGHT")
+    healthText:Hide()
+
+    -- The target of target style: Blizzard's frame rebuilt from its textures
+    -- (TargetofTargetFrameTemplate), at the frame's own level, under the
+    -- health bar, which moves onto it (ApplyStyle).
+    local tot = NewFrame("Frame", cell)
+    tot:SetAllPoints(cell)
+    tot:SetFrameLevel(cell:GetFrameLevel())
+    tot:Hide()
+    local portrait = tot:CreateTexture(nil, "BACKGROUND", nil, 1)
+    portrait:SetSize(37, 37)
+    portrait:SetPoint("TOPLEFT", 5, -5)
+    local portraitMask = tot:CreateMaskTexture()
+    portraitMask:SetAtlas("CircleMask")
+    portraitMask:SetAllPoints(portrait)
+    portrait:AddMaskTexture(portraitMask)
+    local ring = tot:CreateTexture(nil, "BACKGROUND", nil, 2)
+    ring:SetAtlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn", true)
+    ring:SetPoint("CENTER")
+    local glows = NewGlows(tot) -- aggro
+    -- Your target: the name's background lit white, from the frame's Status
+    -- art (Blizzard has it but doesn't use it). The mask keeps the part from
+    -- the ring's edge to the right end, down to the line under the name; the
+    -- clamped wrap mode shows nothing past the mask's edges.
+    local targetGlow = tot:CreateTexture(nil, "ARTWORK", nil, 1)
+    targetGlow:SetAtlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn-Status", true)
+    targetGlow:SetPoint("CENTER", 0, 0.5)
+    targetGlow:SetIgnoreParentAlpha(true)
+    local targetMask = tot:CreateMaskTexture()
+    targetMask:SetTexture("Interface\\Buttons\\WHITE8X8", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    targetMask:SetPoint("TOPLEFT", tot, "TOPLEFT", 42.5, 2)
+    targetMask:SetPoint("BOTTOMRIGHT", tot, "TOPRIGHT", 2, -17)
+    targetGlow:AddMaskTexture(targetMask)
+    targetGlow:SetAlpha(0)
+    local power = NewFrame("StatusBar", tot)
+    power:SetSize(74, 7)
+    power:SetPoint("TOPLEFT", health, "BOTTOMLEFT", TOT.powerAt[1], TOT.powerAt[2])
+    power:SetStatusBarTexture(TOT.bar .. "Mana")
+    local powerMask = power:CreateMaskTexture()
+    powerMask:SetAtlas("UI-HUD-UnitFrame-Party-PortraitOn-Bar-Mana-Mask", true)
+    powerMask:SetPoint("TOPLEFT", -27, 4)
+    power:GetStatusBarTexture():AddMaskTexture(powerMask)
+    -- Health text on the health bar, like Blizzard's party frames': in the
+    -- middle, or for Both one at each end.
+    local totTexts = NewFrame("Frame", top)
+    totTexts:SetAllPoints(cell)
+    local totText = {}
+    for _, point in ipairs({ "CENTER", "LEFT", "RIGHT" }) do
+        local text = totTexts:CreateFontString(nil, "ARTWORK", "TextStatusBarText")
+        text:SetPoint(point, health, point)
+        text:Hide()
+        totText[point:lower()] = text
+    end
+
+    -- The level, before the name, in Blizzard's difficulty color.
+    local levelFrame = NewFrame("Frame", top)
+    levelFrame:SetAllPoints(cell)
+    local level = levelFrame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    level:SetJustifyH("RIGHT")
+    level:SetWordWrap(false)
+    level:Hide()
+
+    local slot = { cell = cell, health = health, top = top, name = name, aggro = aggro, aggroParts = aggroParts,
+        selection = selection, marker = marker, focus = focus, hover = hover, classification = classification,
+        targetName = targetName, healthText = healthText, lowHealth = lowHealth, lowHealthGlow = lowHealthGlow,
+        lowHealthMask = lowHealthMask, backing = backing, background = background, totText = totText, level = level,
+        tot = { frame = tot, portrait = portrait, glows = glows, target = targetGlow, power = power } }
+    slot.cast = NewCastBar(slot)
+    PlaceName(slot)
+    PlaceCastBar(slot)
+    return slot
+end
+
+-- The Style setting on a frame. In the target of target style the frame
+-- replaces the backing and background, the bar moves onto it, the target
+-- border becomes its glow and the low health glow goes inside the portrait.
+-- Then the look settings: background opacity and fonts.
+local function ApplyStyle(slot)
+    local tot = ns.db.style == "TOT"
+    slot.cell:SetSize(FrameSize())
+    slot.tot.frame:SetShown(tot)
+    slot.backing:SetShown(not tot)
+    slot.background:SetShown(not tot)
+    slot.backing:SetAlpha(ns.db.backgroundAlpha)
+    slot.background:SetAlpha(ns.db.backgroundAlpha)
+    slot.selection:SetShown(not tot)
+    slot.lowHealth:ClearAllPoints()
+    slot.lowHealth:SetAllPoints(tot and slot.tot.portrait or slot.cell)
+    if tot ~= (slot.lowHealthMasked == true) then
+        if tot then
+            slot.lowHealthGlow:AddMaskTexture(slot.lowHealthMask)
+        else
+            slot.lowHealthGlow:RemoveMaskTexture(slot.lowHealthMask)
+        end
+        slot.lowHealthMasked = tot
+    end
+    local health = slot.health
+    health:ClearAllPoints()
+    if tot then
+        health:SetSize(70, 10)
+        health:SetPoint("BOTTOMRIGHT", slot.cell, "RIGHT", TOT.healthAt[1], TOT.healthAt[2])
+    else
+        health:SetPoint("TOPLEFT", 1, -1)
+        health:SetPoint("BOTTOMRIGHT", -1, 1)
+    end
+    StyleBar(health)
+    ApplyFont(slot.name, tot and GameFontNormalSmall or GameFontHighlightSmall, true)
+    ApplyFont(slot.aggroParts.name, GameFontHighlightSmall, true)
+    if slot.warning then ApplyFont(slot.warning.parts.name, GameFontHighlightSmall, true) end
+    ApplyFont(slot.targetName, GameFontHighlightSmall, true)
+    ApplyFont(slot.level, GameFontHighlightSmall, true)
+    ApplyFont(slot.healthText, GameFontDisable)
+end
+
+---------------------------------------------------------------------------
+-- The frames
+---------------------------------------------------------------------------
+
+local slots = {} -- slots[unit] = a frame's parts
+local byIndex = {} -- the same, in nameplate order
+
+for i = 1, MAX do
+    local unit = "nameplate" .. i
+    -- With Click to target on, a frame doesn't take the mouse: the enemy's
+    -- nameplate click area pinned to it does (Clicking.lua). With it off, it
+    -- takes the mouse for the tooltip, which also keeps a click from reaching
+    -- the world and clearing your target.
+    local slot = NewCell()
+    slot.unit = unit
+    slot.cell.unit = unit
+    slot.cell:SetScript("OnEnter", ShowTooltip)
+    slot.cell:SetScript("OnLeave", HideTooltip)
+    slots[unit] = slot
+    byIndex[i] = slot
+end
+
+---------------------------------------------------------------------------
+-- Updates
+---------------------------------------------------------------------------
+
+-- value may be a secret boolean: SetAlphaFromBoolean can test it, addon code
+-- can't. inverse: shown while value is false.
+local function SetShownAlpha(region, value, inverse)
+    local shown, hidden = 1, 0
+    if inverse then shown, hidden = 0, 1 end
+    if issecretvalue(value) then
+        region:SetAlphaFromBoolean(value, shown, hidden)
+    else
+        region:SetAlpha(value and shown or hidden)
+    end
+end
+
+-- Whether you're the tank, by Blizzard's own check (a tank stance or form,
+-- or the tank role). Its values can be secret, so a refusal keeps the last
+-- answer. Returns whether that changed.
+local tank = false
+local function UpdateRole()
+    local ok, isTank = pcall(PlayerUtil.IsPlayerEffectivelyTank)
+    if not ok or issecretvalue(isTank) then return false end
+    isTank = isTank and true or false
+    local changed = isTank ~= tank
+    tank = isTank
+    return changed
+end
+
+-- The Highlight setting: loose enemies (a tank's), or the ones on you; By
+-- your role picks for you.
+local function AggroLoose()
+    if ns.db.aggroOn == "AUTO" then return tank end
+    return ns.db.aggroOn == "LOOSE"
+end
+
+-- The threat warning: a second aggro mark, clipped to a hidden bar's fill or
+-- the part past it. The status is secret, but a bar takes it: 0 to 1 is full
+-- from 1 (about to pull), 1.999 to 3 leaves room past the fill at 2 only.
+local function NewWarning(slot)
+    local gate = NewFrame("StatusBar", slot.top)
+    gate:SetAllPoints(slot.cell)
+    gate:SetStatusBarTexture(FLAT)
+    gate:SetAlpha(0)
+    local clip = NewFrame("Frame", slot.top)
+    clip:SetFrameLevel(slot.top:GetFrameLevel()) -- its mark one over the name, one under the borders
+    clip:SetClipsChildren(true)
+    local aggro, parts = NewAggro(slot.cell, clip, slot.name)
+    parts.glows = NewGlows(aggro)
+    slot.warning = { gate = gate, clip = clip, aggro = aggro, parts = parts }
+    ApplyFont(parts.name, GameFontHighlightSmall, true)
+end
+
+local function PlaceWarning(slot)
+    local warning = slot.warning
+    local fill = warning.gate:GetStatusBarTexture()
+    warning.clip:ClearAllPoints()
+    if AggroLoose() then
+        warning.gate:SetMinMaxValues(1.999, 3)
+        warning.clip:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+        warning.clip:SetPoint("BOTTOMRIGHT", warning.gate, "BOTTOMRIGHT")
+    else
+        warning.gate:SetMinMaxValues(0, 1)
+        warning.clip:SetAllPoints(fill)
+    end
+end
+
+-- One set of aggro parts in the style, color and thickness. In the target of
+-- target style every style but Name color and None is the frame's own glow.
+local function StyleParts(parts, glows, r, g, b)
+    local style, size, bars = ns.db.aggroStyle, ns.db.aggroSize, ns.db.style ~= "TOT"
+    for _, edge in ipairs(parts.edges) do
+        edge.texture:SetShown(bars and style == "BORDER")
+        edge.texture:SetColorTexture(r, g, b)
+        if edge.across then edge.texture:SetHeight(size) else edge.texture:SetWidth(size) end
+    end
+    for _, arm in ipairs(parts.corners) do
+        arm.texture:SetShown(bars and style == "CORNERS")
+        arm.texture:SetColorTexture(r, g, b)
+        if arm.across then arm.texture:SetSize(CORNER_LENGTH, size) else arm.texture:SetSize(size, CORNER_LENGTH) end
+    end
+    parts.glow:SetShown(bars and style == "GLOW")
+    parts.glow:SetVertexColor(r, g, b)
+    parts.stripe:SetShown(bars and style == "STRIPE")
+    parts.stripe:SetColorTexture(r, g, b)
+    parts.stripe:SetWidth(size * 2)
+    parts.name:SetShown(style == "NAME")
+    parts.name:SetTextColor(r, g, b)
+    for _, glow in ipairs(glows) do
+        glow:SetShown(not bars and style ~= "NAME" and style ~= "NONE")
+        glow:SetVertexColor(r, g, b)
+    end
+end
+
+local function StyleWarning(slot)
+    if ns.db.threatWarning and not slot.warning then NewWarning(slot) end
+    local warning = slot.warning
+    if not warning then return end
+    warning.aggro:SetShown(ns.db.threatWarning)
+    if not ns.db.threatWarning then return end
+    local r, g, b = ColorRGB("highlightColor")
+    local color = (r > 0.8 and g > 0.8 and b < 0.4) and WARN_COLOR_ALT or WARN_COLOR -- (a yellowish highlight)
+    StyleParts(warning.parts, warning.parts.glows, color:GetRGB())
+    for _, glow in ipairs(warning.parts.glows) do glow:SetAlpha(1) end -- (NewGlows makes them clear)
+    PlaceWarning(slot)
+end
+
+local function StyleAggro(slot)
+    StyleParts(slot.aggroParts, slot.tot.glows, ColorRGB("highlightColor"))
+    StyleWarning(slot)
+end
+
+-- isTanking is secret in a fight. Highlight on loose enemies shows the mark
+-- while it's false.
+local function ShowAggro(slot, isTanking)
+    local loose = AggroLoose()
+    SetShownAlpha(slot.aggro, isTanking, loose)
+    for _, glow in ipairs(slot.tot.glows) do SetShownAlpha(glow, isTanking, loose) end
+    if ns.db.aggroStyle == "NAME" then
+        SetShownAlpha(slot.name, isTanking, not loose)
+    else
+        slot.name:SetAlpha(1)
+    end
+end
+
+-- status: the threat status, secret in a fight, nil off the threat list (0).
+-- For a tank the warning shows while it's on you, otherwise while it isn't.
+local function ShowWarning(slot, isTanking, status)
+    local warning = slot.warning
+    if not warning then return end
+    SetShownAlpha(warning.aggro, isTanking, not AggroLoose())
+    warning.gate:SetValue((issecretvalue(status) or status ~= nil) and status or 0)
+end
+
+-- Both may be secret: the bar takes them as they are.
+local function SetHealth(bar, maxHealth, health)
+    bar:SetMinMaxValues(0, maxHealth)
+    bar:SetValue(health)
+end
+
+-- Like Blizzard's status text. health and maxHealth may be secret:
+-- AbbreviateLargeNumbers and the text take them. percent: 0 to 100.
+local function ShowHealthText(slot, health, maxHealth, percent)
+    local mode, tot = ns.db.healthText, ns.db.style == "TOT"
+    local text = tot and slot.totText.center or slot.healthText
+    if mode == "NUMERIC" then
+        text:SetFormattedText("%s / %s", AbbreviateLargeNumbers(health), AbbreviateLargeNumbers(maxHealth))
+    elseif mode == "PERCENT" then
+        text:SetFormattedText("%d%%", percent)
+    elseif mode == "BOTH" and tot then
+        slot.totText.left:SetFormattedText("%d%%", percent)
+        slot.totText.right:SetText(AbbreviateLargeNumbers(health))
+    elseif mode == "BOTH" then
+        text:SetFormattedText("%d%% %s", percent, AbbreviateLargeNumbers(health))
+    end
+end
+
+-- The health percent is secret, so the game works out the glow: a step curve
+-- gives 1 under the Low health setting and 0 above, as the frame's alpha.
+-- The By health colors the same way: the yellow layer goes from clear at full
+-- health to opaque at half, the red one from clear at half to opaque at none.
+local UpdateHealth, UpdateGradient
+do
+    local lowCurve, curveAt = C_CurveUtil.CreateCurve(), nil
+    lowCurve:SetType(Enum.LuaCurveType.Step)
+    local function LowCurve()
+        if curveAt ~= ns.db.lowHealth then
+            lowCurve:ClearPoints()
+            lowCurve:AddPoint(0, 1)
+            lowCurve:AddPoint(ns.db.lowHealth, 0)
+            curveAt = ns.db.lowHealth
+        end
+        return lowCurve
+    end
+    local curves = {}
+    for key, points in pairs({ mid = { 1, 1, 0 }, low = { 1, 0, 0 } }) do
+        local curve = C_CurveUtil.CreateCurve()
+        curve:SetType(Enum.LuaCurveType.Linear)
+        curve:AddPoint(0, points[1])
+        curve:AddPoint(0.5, points[2])
+        curve:AddPoint(1, points[3])
+        curves[key] = curve
+    end
+    -- bars: the frame's own bar and, if it has one, the nameplate's.
+    function UpdateGradient(slot)
+        if ns.db.barColor ~= "HEALTH" or ns.db.style == "TOT" then return end
+        for key, curve in pairs(curves) do
+            local alpha = UnitHealthPercent(slot.unit, true, curve)
+            slot.health.gradient[key]:SetAlpha(alpha)
+            if slot.plateBar then slot.plateBar.gradient[key]:SetAlpha(alpha) end
+        end
+    end
+    function UpdateHealth(slot)
+        local maxHealth, health = UnitHealthMax(slot.unit), UnitHealth(slot.unit)
+        SetHealth(slot.health, maxHealth, health)
+        if slot.plateBar then SetHealth(slot.plateBar, maxHealth, health) end
+        if ns.db.healthText ~= "NONE" then
+            ShowHealthText(slot, health, maxHealth, UnitHealthPercent(slot.unit, true, CurveConstants.ScaleTo100))
+        end
+        local onBar = ns.db.healthText ~= "NONE" and ns.db.style ~= "TOT"
+        if slot.healthText:IsShown() ~= onBar then
+            slot.healthText:SetShown(onBar)
+            PlaceName(slot)
+        end
+        if ns.db.lowHealthGlow then
+            slot.lowHealth:SetAlpha(UnitHealthPercent(slot.unit, true, LowCurve()))
+        else
+            slot.lowHealth:SetAlpha(0)
+        end
+        UpdateGradient(slot)
+    end
+end
+
+local function UpdateThreat(slot)
+    local isTanking, status = UnitDetailedThreatSituation("player", slot.unit)
+    ShowAggro(slot, isTanking)
+    ShowWarning(slot, isTanking, status)
+end
+
+-- index may be secret; the sprite sheet call takes it.
+local function ShowMarker(slot, index)
+    local shown = ns.db.markerPosition ~= "NONE" and (issecretvalue(index) or index) and true or false
+    if shown then slot.marker:SetSpriteSheetCell(index, 4, 4) end
+    if slot.marker:IsShown() ~= shown then
+        slot.marker:SetShown(shown)
+        PlaceName(slot)
+    end
+end
+
+local function UpdateMarker(slot)
+    ShowMarker(slot, GetRaidTargetIndex(slot.unit))
+end
+
+local function UpdateTarget(slot)
+    local isTarget = UnitIsUnit(slot.unit, "target")
+    SetShownAlpha(slot.selection, isTarget)
+    SetShownAlpha(slot.tot.target, isTarget)
+end
+
+local function UpdateFocus(slot)
+    if ns.db.showFocus then SetShownAlpha(slot.focus, UnitIsUnit(slot.unit, "focus")) else slot.focus:SetAlpha(0) end
+end
+
+local function ShowClassification(slot, classification)
+    local atlas = ns.db.showClassification and CLASSIFICATION_ATLASES[classification]
+    if atlas then slot.classification:SetAtlas(atlas) end
+    if slot.classification:IsShown() ~= (atlas and true or false) then
+        slot.classification:SetShown(atlas and true or false)
+        PlaceName(slot)
+    end
+end
+
+local function UpdateClassification(slot)
+    local classification = UnitClassification(slot.unit)
+    if issecretvalue(classification) then classification = nil end
+    ShowClassification(slot, classification)
+end
+
+-- Blizzard's difficulty color for the level (UnitLevel isn't secret; a
+-- secret one would show as it is, in white). Bosses are "??".
+local function ShowLevel(slot, level)
+    local text = slot.level
+    local shown = ns.db.showLevel and (issecretvalue(level) or level ~= nil)
+    if shown then
+        local color = HIGHLIGHT_FONT_COLOR
+        if issecretvalue(level) then
+            text:SetText(level)
+        elseif level > 0 then
+            text:SetText(("%d"):format(level))
+            color = GetCreatureDifficultyColor(level)
+        else
+            text:SetText("??")
+            color = QuestDifficultyColors and QuestDifficultyColors.impossible or RED_FONT_COLOR
+        end
+        text:SetTextColor(color.r, color.g, color.b)
+    end
+    if text:IsShown() ~= shown then
+        text:SetShown(shown)
+        PlaceName(slot)
+    end
+end
+
+local function UpdateLevel(slot)
+    ShowLevel(slot, ns.db.showLevel and UnitLevel(slot.unit) or nil)
+end
+
+-- name: who the enemy is attacking, or nil. A secret name can't be compared,
+-- not even with nil.
+local function ShowTargetOf(slot, name, class, isPlayer)
+    local text = slot.targetName
+    local shown = ns.db.showTargetOf and (issecretvalue(name) or name ~= nil)
+    if shown then
+        text:SetText(name)
+        local color = isPlayer and not issecretvalue(class) and RAID_CLASS_COLORS[class] or HIGHLIGHT_FONT_COLOR
+        text:SetTextColor(color.r, color.g, color.b)
+    end
+    if text:IsShown() ~= shown then
+        text:SetShown(shown)
+        PlaceName(slot)
+    end
+end
+
+local function UpdateEnemyTarget(slot)
+    local target = slot.unit .. "target"
+    if ns.db.showTargetOf and UnitExists(target) then
+        local _, class = UnitClass(target)
+        local name = UnitName(target)
+        if not issecretvalue(name) and name == nil then name = UNKNOWN end
+        ShowTargetOf(slot, name, class, UnitIsPlayer(target))
+    else
+        ShowTargetOf(slot, nil)
+    end
+end
+
+---------------------------------------------------------------------------
+-- Casts
+---------------------------------------------------------------------------
+-- The spell, its times and whether it can be interrupted may be secret. The
+-- bar runs from the cast's start to its end with the time now as its value,
+-- so it fills without math on them. A channel's color is drawn under the bar,
+-- and the fill, in the background's look, covers it from the right.
+
+local casting = {} -- casting[slot] while its cast bar runs
+
+local function HideCast(slot)
+    slot.cast.frame:Hide()
+    slot.cast.interrupted = nil
+    casting[slot] = nil
+end
+
+local castTicker = CreateFrame("Frame")
+castTicker:Hide()
+
+-- startTime, endTime: milliseconds, like UnitCastingInfo's.
+local function StartCast(slot, isChannel, text, texture, startTime, endTime, notInterruptible)
+    local cast = slot.cast
+    local bar = cast.bar
+    cast.interrupted = nil
+    cast.background:SetAtlas(isChannel and "ui-castingbar-filling-channel" or "ui-castingbar-background")
+    bar:SetStatusBarTexture(isChannel and "ui-castingbar-background" or "ui-castingbar-filling-standard")
+    bar:SetReverseFill(isChannel)
+    bar:SetMinMaxValues(startTime, endTime)
+    bar:SetValue(GetTime() * 1000)
+    local fill = bar:GetStatusBarTexture()
+    cast.grayFill:SetAllPoints(fill)
+    cast.spark:ClearAllPoints()
+    cast.spark:SetPoint("CENTER", fill, isChannel and "LEFT" or "RIGHT")
+    cast.spark:Show()
+    SetShownAlpha(cast.grayFill, not isChannel and notInterruptible)
+    SetShownAlpha(cast.grayBackground, isChannel and notInterruptible)
+    cast.icon:SetTexture(texture)
+    SetShownAlpha(cast.icon, notInterruptible, true)
+    SetShownAlpha(cast.shield, notInterruptible)
+    cast.text:SetText(text)
+    if ns.db.castFlash then SetShownAlpha(cast.flash, notInterruptible, true) else cast.flash:SetAlpha(0) end
+    if ns.db.castOnlyInterruptible then SetShownAlpha(cast.frame, notInterruptible, true) else cast.frame:SetAlpha(1) end
+    cast.frame:Show()
+    casting[slot] = true
+    castTicker:Show()
+end
+
+-- A secret value counts as there.
+local function Present(value)
+    return issecretvalue(value) or value ~= nil
+end
+
+-- An interrupted cast stays red for a moment.
+local function UpdateCast(slot)
+    local unit = slot.unit
+    local isChannel = false
+    local name, text, texture, startTime, endTime, _, _, notInterruptible = UnitCastingInfo(unit)
+    if not Present(name) then
+        isChannel = true
+        name, text, texture, startTime, endTime, _, notInterruptible = UnitChannelInfo(unit)
+    end
+    if ns.db.showCasts and Present(name) then
+        StartCast(slot, isChannel, text, texture, startTime, endTime, notInterruptible)
+    elseif not slot.cast.interrupted then
+        HideCast(slot)
+    end
+end
+
+-- Blizzard's interrupted look: full, red, "Interrupted".
+local function ShowInterrupted(slot)
+    if not ns.db.showCasts then return end
+    local cast = slot.cast
+    local bar = cast.bar
+    casting[slot] = nil
+    cast.background:SetAtlas("ui-castingbar-background")
+    bar:SetStatusBarTexture("ui-castingbar-interrupted")
+    bar:SetReverseFill(false)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(1)
+    cast.grayFill:SetAlpha(0)
+    cast.grayBackground:SetAlpha(0)
+    cast.flash:SetAlpha(0)
+    cast.spark:Hide()
+    cast.text:SetText(INTERRUPTED)
+    cast.frame:SetAlpha(1)
+    cast.frame:Show()
+    local run = {}
+    cast.interrupted = run
+    C_Timer.After(INTERRUPTED_SECONDS, function()
+        if cast.interrupted == run then HideCast(slot) end
+    end)
+end
+
+-- The glow flashes like Blizzard's, a second up and a second down. A test
+-- sample's cast starts over at its end.
+castTicker:SetScript("OnUpdate", function()
+    local now = GetTime()
+    local ms, glow = now * 1000, 0.5 + 0.5 * math.sin(now * math.pi)
+    local any = false
+    for slot in pairs(casting) do
+        any = true
+        local cast = slot.cast
+        if cast.repeatMs and ms >= cast.endMs then
+            cast.endMs = ms + cast.repeatMs
+            cast.bar:SetMinMaxValues(ms, cast.endMs)
+        end
+        cast.bar:SetValue(ms)
+        cast.glow:SetAlpha(glow)
+    end
+    if not any then castTicker:Hide() end
+end)
+
+local function ColorPlateBar(bar, r, g, b)
+    bar:SetStatusBarColor(r, g, b)
+    for _, layer in ipairs(bar.layers) do layer:SetVertexColor(r, g, b) end
+end
+
+-- Whether the enemy is part of a quest of yours. Asked only with the setting on.
+local function OnQuest(unit)
+    local related = C_QuestLog.UnitIsRelatedToActiveQuest and C_QuestLog.UnitIsRelatedToActiveQuest(unit)
+    return not issecretvalue(related) and related == true
+end
+
+-- The Bar color setting: the hostile or neutral color by the enemy's reaction
+-- (the game's red or yellow), class colors for players, the full health color
+-- for By health (its layers do the rest), or the custom color. Quest enemies
+-- get the quest colors with the reaction or class colors.
+local function BarColor(unit)
+    local mode = ns.db.barColor
+    if mode == "CUSTOM" then return ColorRGB("barCustomColor") end
+    if mode == "HEALTH" then return ColorRGB("healthFullColor") end
+    local r, g = UnitSelectionColor(unit)
+    local neutral = r > 0.5 and g > 0.5
+    if ns.db.questColor and OnQuest(unit) then return ColorRGB(neutral and "questNeutralColor" or "questHostileColor") end
+    if mode == "CLASS" and UnitIsPlayer(unit) then
+        local _, class = UnitClass(unit)
+        local color = not issecretvalue(class) and class and RAID_CLASS_COLORS[class]
+        if color then return color.r, color.g, color.b end
+    end
+    return ColorRGB(neutral and "neutralColor" or "hostileColor")
+end
+
+local GRADIENT_COLORS = { mid = "healthHalfColor", low = "healthLowColor" }
+local function ShowGradient(bar, shown, muted)
+    for key, layer in pairs(bar.gradient) do
+        layer:SetShown(shown)
+        local r, g, b = ColorRGB(GRADIENT_COLORS[key])
+        if muted then r, g, b = r * MUTED, g * MUTED, b * MUTED end
+        layer:SetVertexColor(r, g, b)
+    end
+end
+
+-- Name and bar color. With Click to target the color is on the nameplate's
+-- bar, bright, and the frame's own is darker where that one doesn't reach.
+-- The target of target style keeps its art's color and gets the portrait.
+local function UpdateLook(slot)
+    local name = UnitName(slot.unit)
+    slot.name:SetText(name)
+    slot.aggroParts.name:SetText(name)
+    if slot.warning then slot.warning.parts.name:SetText(name) end
+    local r, g, b = 1, 1, 1
+    if ns.db.style == "TOT" then
+        SetPortraitTexture(slot.tot.portrait, slot.unit)
+    else
+        r, g, b = BarColor(slot.unit)
+    end
+    if slot.plateBar then ColorPlateBar(slot.plateBar, r, g, b) end
+    local muted = ClickToTarget() and slot.plateBar and ns.db.style ~= "TOT"
+    if muted then r, g, b = r * MUTED, g * MUTED, b * MUTED end
+    slot.health:SetStatusBarColor(r, g, b)
+    local gradient = ns.db.barColor == "HEALTH" and ns.db.style ~= "TOT"
+    ShowGradient(slot.health, gradient, muted)
+    if slot.plateBar then ShowGradient(slot.plateBar, gradient) end
+    UpdateGradient(slot) -- (a color sets a texture's alpha back to 1)
+end
+
+-- Blizzard's art for the enemy's power type (as UnitFrameManaBar_UpdateType
+-- picks it), or the plain mana bar in the type's color.
+local function UpdatePower(slot)
+    if ns.db.style ~= "TOT" then return end
+    local power = slot.tot.power
+    local _, token, r, g, b = UnitPowerType(slot.unit)
+    local info = token and PowerBarColor and PowerBarColor[token]
+    local art = TOT.bar .. "Mana"
+    if info then
+        art = info.atlasElementName and TOT.bar .. info.atlasElementName or info.atlas or art
+        r, g, b = 1, 1, 1
+    elseif r then
+        art = TOT.bar .. "Mana-Status"
+    else
+        r, g, b = 1, 1, 1
+    end
+    if slot.tot.powerArt ~= art then
+        power:SetStatusBarTexture(art) -- (only on a change: the mask stays on the bar's texture)
+        slot.tot.powerArt = art
+    end
+    power:SetStatusBarColor(r, g, b)
+    power:SetMinMaxValues(0, UnitPowerMax(slot.unit))
+    power:SetValue(UnitPower(slot.unit))
+end
+
+-- Enemies not in combat are faded, like an out-of-range raid member.
+local function UpdateFade(slot)
+    local alpha = UnitAffectingCombat(slot.unit) and 1 or FADED
+    slot.health:SetAlpha(alpha)
+    slot.tot.frame:SetAlpha(alpha)
+    if slot.plateBar then slot.plateBar:SetAlpha(alpha) end
+end
+
+ns.Park, ns.PlaceName, ns.CastRoom, ns.PlaceCastBar = Park, PlaceName, CastRoom, PlaceCastBar
+ns.NewCell, ns.ApplyStyle, ns.slots, ns.byIndex, ns.StyleAggro = NewCell, ApplyStyle, slots, byIndex, StyleAggro
+ns.ShowAggro, ns.ShowHealthText, ns.UpdateHealth = ShowAggro, ShowHealthText, UpdateHealth
+ns.UpdateThreat, ns.ShowMarker, ns.UpdateMarker = UpdateThreat, ShowMarker, UpdateMarker
+ns.UpdateTarget, ns.UpdateFocus, ns.ShowClassification = UpdateTarget, UpdateFocus, ShowClassification
+ns.UpdateClassification, ns.ShowTargetOf = UpdateClassification, ShowTargetOf
+ns.UpdateEnemyTarget, ns.casting, ns.HideCast, ns.StartCast = UpdateEnemyTarget, casting, HideCast, StartCast
+ns.Present, ns.UpdateCast, ns.ShowInterrupted, ns.UpdateLook = Present, UpdateCast, ShowInterrupted, UpdateLook
+ns.UpdatePower, ns.UpdateFade = UpdatePower, UpdateFade
+ns.SetArt, ns.NewGradient, ns.ShowGradient, ns.UpdateGradient = SetArt, NewGradient, ShowGradient, UpdateGradient
+ns.ShowLevel, ns.UpdateLevel, ns.UpdateRole, ns.ShowWarning = ShowLevel, UpdateLevel, UpdateRole, ShowWarning

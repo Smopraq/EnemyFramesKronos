@@ -1,0 +1,18 @@
+## Interface: 16001, 120100, 120105
+## Title: Enemy Frames
+## Notes: Raid frames for the enemies you're fighting: health, name, and a red border on the ones attacking you.
+## Author: Krelock
+## Version: 1.4.0
+## IconTexture: Interface\Icons\Ability_Warrior_DefensiveStance
+## Category: Combat
+## SavedVariables: EnemyFramesDB
+
+Core.lua
+Frames.lua
+Auras.lua
+List.lua
+Test.lua
+Clicking.lua
+WhatsNew.lua
+Settings.lua
+EnemyFrames.lua
