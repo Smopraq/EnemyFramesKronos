@@ -23,9 +23,16 @@ local function issecretvalue() return false end
 
 -- 1.14.2 has no cast bar atlases (probe run 1): the classic cast bar's
 -- texture and spark, in Blizzard's classic cast bar colors.
-local CAST_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
+local CAST_TEXTURE = "Interface\\AddOns\\EnemyFramesKronos\\media\\cast_fill" -- (the addon's own, shaded like retail's)
 local CAST_SPARK = "Interface\\CastingBar\\UI-CastingBar-Spark"
-local CAST_COLOR, CHANNEL_COLOR, FAILED_COLOR = { 1, 0.7, 0 }, { 0, 1, 0 }, { 1, 0, 0 }
+local CAST_COLOR, CHANNEL_COLOR, FAILED_COLOR = { 1, 0.7, 0 }, { 0.2, 0.9, 0.2 }, { 0.9, 0.1, 0.1 }
+local GRAY_COLOR = { 0.62, 0.62, 0.66 }
+-- The cast background: opaque, so nothing on the bar under it shows through.
+local CAST_BACK = { 0.06, 0.06, 0.07, 1 }
+local function SetShaded(texture, color, a)
+    texture:SetTexture(CAST_TEXTURE)
+    texture:SetVertexColor(color[1], color[2], color[3], a or 1)
+end
 
 -- A texture showing the classic raid frame's highlight art.
 local function SetHighlightArt(texture, coords)
@@ -45,7 +52,7 @@ local MEDIA = "Interface\\AddOns\\EnemyFramesKronos\\media\\"
 local function SetGlowColor(frame, r, g, b, a)
     for _, texture in ipairs(frame.textures) do texture:SetVertexColor(r, g, b, a or 1) end
 end
-local function NewGlow(parent, region, r, g, b, a, size, followParent)
+local function NewGlow(parent, region, r, g, b, a, size, followParent, inward)
     local frame = CreateFrame("Frame", nil, parent)
     frame:SetAllPoints(region)
     frame:SetFrameLevel(parent:GetFrameLevel() + 1)
@@ -57,7 +64,14 @@ local function NewGlow(parent, region, r, g, b, a, size, followParent)
     -- file, its two points on region's edge or corner, the coordinates that
     -- turn its fade toward the bar (the files fade toward their bottom or
     -- right side, and toward their bottom-right corner).
-    local pieces = {
+    -- inward: inside region's edges, fading toward its middle (no corners:
+    -- the edges meet there), so it never spills onto the next bar.
+    local pieces = inward and {
+        { "glow_edge", "TOPLEFT", "TOPLEFT", "TOPRIGHT", "TOPRIGHT", { 0, 1, 1, 0 } }, -- top
+        { "glow_edge", "BOTTOMLEFT", "BOTTOMLEFT", "BOTTOMRIGHT", "BOTTOMRIGHT", { 0, 1, 0, 1 } }, -- bottom
+        { "glow_side", "TOPLEFT", "TOPLEFT", "BOTTOMLEFT", "BOTTOMLEFT", { 1, 0, 0, 1 } }, -- left
+        { "glow_side", "TOPRIGHT", "TOPRIGHT", "BOTTOMRIGHT", "BOTTOMRIGHT", { 0, 1, 0, 1 } }, -- right
+    } or {
         { "glow_edge", "BOTTOMLEFT", "TOPLEFT", "BOTTOMRIGHT", "TOPRIGHT", { 0, 1, 0, 1 } }, -- top
         { "glow_edge", "TOPLEFT", "BOTTOMLEFT", "TOPRIGHT", "BOTTOMRIGHT", { 0, 1, 1, 0 } }, -- bottom
         { "glow_side", "TOPRIGHT", "TOPLEFT", "BOTTOMRIGHT", "BOTTOMLEFT", { 0, 1, 0, 1 } }, -- left
@@ -134,7 +148,7 @@ local function NewAggro(cell, top, name)
     SetHighlightArt(parts.glow, AGGRO_COORDS)
     -- The Soft glow style (this port's default): the target glow's look in
     -- the highlight color, close around the bar.
-    parts.soft = NewGlow(aggro, cell, 1, 0, 0, 0.7, 8, true)
+    parts.soft = NewGlow(aggro, cell, 1, 0, 0, 0.9, 6, true, true) -- (inside the bar: no halo on the next one)
     parts.glow:SetAllPoints(cell)
     parts.stripe = aggro:CreateTexture(nil, "ARTWORK")
     parts.stripe:SetPoint("TOPLEFT")
@@ -285,7 +299,7 @@ local function NewCastBar(slot)
     flash:SetFrameLevel(frame:GetFrameLevel())
     -- (No important-cast atlas in 1.14.2: the soft glow, in gold, around the
     -- cast bar; a flat box around it looked crude.)
-    local glow = NewGlow(flash, frame, 1, 0.8, 0.3, 0.85, 6, true)
+    local glow = NewGlow(flash, frame, 1, 0.85, 0.35, 1, 5, true, true) -- (inside the cast bar, over its fill)
     local icon = frame:CreateTexture(nil, "ARTWORK")
     icon:SetPoint("TOPLEFT")
     icon:SetPoint("BOTTOMLEFT")
@@ -298,10 +312,10 @@ local function NewCastBar(slot)
     background:SetAllPoints()
     -- The gray of an uninterruptible channel goes under the fill, of a cast over it.
     local grayBackground = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
-    grayBackground:SetColorTexture(0.5, 0.5, 0.5, 1)
+    SetShaded(grayBackground, GRAY_COLOR)
     grayBackground:SetAllPoints()
     local grayFill = bar:CreateTexture(nil, "ARTWORK")
-    grayFill:SetColorTexture(0.6, 0.6, 0.6, 1)
+    SetShaded(grayFill, GRAY_COLOR)
     local spark = bar:CreateTexture(nil, "OVERLAY")
     spark:SetTexture(CAST_SPARK)
     spark:SetBlendMode("ADD")
@@ -315,6 +329,7 @@ local function NewCastBar(slot)
     timer:SetPoint("RIGHT", -3, 0)
     timer:SetTextColor(1, 0.82, 0)
     text:SetPoint("RIGHT", timer, "LEFT", -2, 0)
+    flash:SetFrameLevel(bar:GetFrameLevel() + 1) -- (the inner glow over the fill)
     return { frame = frame, flash = flash, glow = glow, icon = icon, shield = shield, bar = bar, background = background,
         grayBackground = grayBackground, grayFill = grayFill, spark = spark, text = text, timer = timer }
 end
@@ -425,6 +440,7 @@ local function NewCell()
     local top = NewFrame("Frame", health)
     top:SetAllPoints(cell)
     top:SetFrameLevel(health:GetFrameLevel() + 2)
+    top:SetIgnoreParentAlpha(true) -- (a faded, idle enemy's bar fades, its text stays readable)
 
     local name = top:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     name:SetJustifyH("LEFT")
@@ -714,7 +730,7 @@ local function StyleParts(parts, glows, r, g, b)
     parts.glow:SetVertexColor(r, g, b)
     if parts.soft then
         parts.soft:SetShown(bars and style == "SOFT")
-        parts.soft:SetGlowColor(r, g, b, 0.7) -- (softer than the target's: no hard edge)
+        parts.soft:SetGlowColor(r, g, b, 0.9)
     end
     parts.stripe:SetShown(bars and style == "STRIPE")
     parts.stripe:SetColorTexture(r, g, b)
@@ -1047,10 +1063,10 @@ local function StartCast(slot, isChannel, text, texture, startTime, endTime, not
     -- A channel: its green under the bar, and the fill dark like a cast's
     -- background, covering it from the right as time runs.
     if isChannel then
-        cast.background:SetColorTexture(CHANNEL_COLOR[1], CHANNEL_COLOR[2], CHANNEL_COLOR[3], 1)
-        bar:SetStatusBarColor(0, 0, 0, 0.7)
+        SetShaded(cast.background, CHANNEL_COLOR)
+        bar:SetStatusBarColor(CAST_BACK[1], CAST_BACK[2], CAST_BACK[3], 1)
     else
-        cast.background:SetColorTexture(0.05, 0.05, 0.05, 0.85)
+        cast.background:SetColorTexture(unpack(CAST_BACK))
         bar:SetStatusBarColor(CAST_COLOR[1], CAST_COLOR[2], CAST_COLOR[3], 1)
     end
     bar:SetReverseFill(isChannel)
@@ -1111,7 +1127,7 @@ local function ShowInterrupted(slot)
     local cast = slot.cast
     local bar = cast.bar
     casting[slot] = nil
-    cast.background:SetColorTexture(0.05, 0.05, 0.05, 0.85)
+    cast.background:SetColorTexture(unpack(CAST_BACK))
     bar:SetStatusBarColor(FAILED_COLOR[1], FAILED_COLOR[2], FAILED_COLOR[3], 1)
     bar:SetReverseFill(false)
     bar:SetMinMaxValues(0, 1)

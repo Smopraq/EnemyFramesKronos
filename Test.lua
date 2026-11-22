@@ -1,7 +1,8 @@
 -- Test mode: sample frames of the addon's own, not enemies, in the current
 -- look, so you can judge it (and drag the list) without pulling mobs. They
 -- lose and gain health, switch targets, and two of them cast over and over.
--- /efk test turns them on and off; a fight or a loading screen ends them.
+-- /efk test turns them on and off (/efk test still: nothing moves or casts);
+-- a fight or a loading screen ends them.
 -- (A port of 12.x's Test.lua without the debuff and crowd control samples,
 -- which come with Phase 4.)
 
@@ -39,6 +40,7 @@ local MOVE_SECONDS, SWITCH_EVERY = 2, 3
 local HEALTH_STEPS = { -0.06, -0.04, 0.05, -0.08, 0.03, -0.05, 0.1, 0.05 }
 
 local live = {} -- live[i]: the i-th sample's health and target (StartTest)
+local still = false -- /efk test still: nothing moves or casts, to look at the bars
 
 local function SampleColor(enemy)
     local mode = ns.db.barColor
@@ -105,7 +107,7 @@ local function ShowSamples()
         ShowSampleLife(sample, enemy, live[i])
         sample.selection:SetAlpha(enemy[5] and 1 or 0)
         sample.health:SetAlpha(enemy[15] and ns.FADED or 1)
-        ShowSampleCast(sample, enemy[7])
+        ShowSampleCast(sample, not still and enemy[7] or nil)
     end
 end
 
@@ -128,7 +130,7 @@ local ticker = CreateFrame("Frame")
 ticker:Hide()
 local nextMove = 0
 ticker:SetScript("OnUpdate", function()
-    if not ns.testing then return end
+    if not ns.testing or still then return end
     local now = GetTime()
     if now >= nextMove then
         nextMove = now + MOVE_SECONDS
@@ -148,7 +150,8 @@ local function EndTest()
 end
 
 -- Not in a fight (the frames can't be moved then).
-local function StartTest()
+local function StartTest(frozen)
+    still = frozen and true or false
     if InCombatLockdown() then
         print("|cffff5e00Enemy Frames|r: test mode can't start in combat.")
         return
@@ -163,8 +166,8 @@ local function StartTest()
     Layout()
 end
 
-local function ToggleTest()
-    if ns.testing then EndTest() else StartTest() end
+local function ToggleTest(frozen)
+    if ns.testing then EndTest() else StartTest(frozen) end
 end
 
 SLASH_ENEMYFRAMESKRONOS1, SLASH_ENEMYFRAMESKRONOS2 = "/efk", "/enemyframes"
@@ -172,8 +175,11 @@ SlashCmdList.ENEMYFRAMESKRONOS = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     if msg == "test" then
         ToggleTest()
+    elseif msg == "test still" or msg == "still" then
+        ToggleTest(true)
     else
         print("|cffff5e00Enemy Frames|r: /efk test - sample frames with casts, on or off")
+        print("|cffff5e00Enemy Frames|r: /efk test still - the same, standing still and not casting")
     end
 end
 

@@ -86,7 +86,7 @@ local BAR_COLORS = { { "REACTION", "Reaction (hostile or neutral)" }, { "CLASS",
 -- The color settings, as Blizzard's color swatch saves them (AARRGGBB). By
 -- health: green, yellow at half, red at none, like Blizzard's old bars; quest
 -- enemies in Enemy Grid's oranges.
-local COLORS = { barCustomColor = "ffff0000", hostileColor = "ffff0000", neutralColor = "ffffff00",
+local COLORS = { barCustomColor = "ffff0000", hostileColor = "ffff0000", neutralColor = "ffd6a400",
     healthFullColor = "ff00ff00", healthHalfColor = "ffffff00", healthLowColor = "ffff0000",
     questHostileColor = "ffff5e00", questNeutralColor = "ffffa600", highlightColor = AGGRO_COLOR:GenerateHexColor() }
 -- Blizzard's other fonts have Latin and Cyrillic letters only (a Russian file
@@ -113,7 +113,7 @@ local defaults = {
     frameScale = 1, rows = 10, barWidth = 150, barHeight = 24,
     showTimer = true, timerSize = 1, showSwipe = true,
     barTexture = "RAID", barColor = "REACTION", backgroundAlpha = 1, font = "FRIZ", textSize = TEXT_SIZE,
-    textOutline = "NONE", showTitle = true, lockPosition = false, maxDebuffs = MAX_DEBUFFS, iconSize = 1,
+    textOutline = "OUTLINE", showTitle = true, lockPosition = false, maxDebuffs = MAX_DEBUFFS, iconSize = 1,
     showLevel = false, showInfo = true, questColor = false, threatWarning = false,
 }
 for key, color in pairs(COLORS) do defaults[key] = color end

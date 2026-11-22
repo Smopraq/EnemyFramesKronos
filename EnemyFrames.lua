@@ -110,6 +110,12 @@ local function OnEvent(_, event, unit)
         if not saved.infoLineDefault then
             saved.showInfo, saved.showLevel, saved.healthText, saved.infoLineDefault = true, false, "NONE", true
         end
+        -- Readability: outlined text and a darker neutral yellow (white text
+        -- on bright yellow was hard to read). Once.
+        if not saved.contrastDefaults then
+            saved.textOutline, saved.contrastDefaults = "OUTLINE", true
+            if saved.neutralColor == "ffffff00" then saved.neutralColor = "ffd6a400" end
+        end
         -- Not in this port (see the top of this file).
         saved.style, saved.giantPlates, saved.threatWarning = "BARS", false, false
         db = saved
