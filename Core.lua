@@ -110,7 +110,7 @@ local defaults = {
     spacing = 2, showTargetOf = true, healthText = "NONE", lowHealthGlow = true, lowHealth = 0.2, showFocus = true,
     showHover = true, showClassification = true, hideMinor = false, style = "BARS", warnOffscreen = true,
     joinSound = false, joinSoundKit = "RAID_WARNING",
-    frameScale = 1, rows = 10, barWidth = 150, barHeight = 24,
+    frameScale = 1, rows = 10, barWidth = 200, barHeight = 24,
     showTimer = true, timerSize = 1, showSwipe = true,
     barTexture = "RAID", barColor = "REACTION", backgroundAlpha = 1, font = "FRIZ", textSize = TEXT_SIZE,
     textOutline = "NONE", showTitle = true, lockPosition = false, maxDebuffs = MAX_DEBUFFS, iconSize = 1,

@@ -99,6 +99,9 @@ local function OnEvent(_, event, unit)
         if not saved.castBelowDefault then
             saved.castPosition, saved.castHeight, saved.castBelowDefault = "BELOW", 14, true
         end
+        -- Wider bars, so an enemy's name and its target's both fit (150 cut
+        -- "Draconic Mageweaver" short).
+        if not saved.wideBarsDefault then saved.barWidth, saved.wideBarsDefault = 200, true end
         -- Not in this port (see the top of this file).
         saved.style, saved.giantPlates, saved.threatWarning = "BARS", false, false
         db = saved
