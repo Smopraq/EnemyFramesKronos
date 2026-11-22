@@ -99,9 +99,10 @@ local function OnEvent(_, event, unit)
         if not saved.castBelowDefault then
             saved.castPosition, saved.castHeight, saved.castBelowDefault = "BELOW", 14, true
         end
-        -- Wider bars, so an enemy's name and its target's both fit (150 cut
-        -- "Draconic Mageweaver" short).
-        if not saved.wideBarsDefault then saved.barWidth, saved.wideBarsDefault = 200, true end
+        -- A test build widened the bars to 200; you wanted them as they were:
+        -- once, back to 150.
+        if not saved.barWidthRestored then saved.barWidth, saved.barWidthRestored = 150, true end
+        saved.wideBarsDefault = nil
         -- Not in this port (see the top of this file).
         saved.style, saved.giantPlates, saved.threatWarning = "BARS", false, false
         db = saved
