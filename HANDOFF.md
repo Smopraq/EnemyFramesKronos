@@ -5,7 +5,7 @@ Port of Enemy Frames 1.4.0 (retail 12.x, "Midnight" secret-value API) to the
 Original, untouched: `..\EnemyFrames` (keep it disabled in game).
 Plan doc: https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
 
-## State (tag rollback/2026-11-22-12)
+## State (tag rollback/2026-11-22-15)
 - Loads with no errors in game (L verified via BugSack). Bars per nameplate
   enemy in combat or targeted; health, elite icon, raid marker, enemy's
   target (crossed swords icon when it's you), soft glows: blue target, gold
@@ -21,6 +21,12 @@ Plan doc: https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
 - Not done: Phase 4 auras (debuff grid with durations, crowd control bars:
   plan = LibClassicDurations from Kui_Nameplates\lib), Phase 5 settings
   panel (smaller is fine), WhatsNew.
+
+- Since -12: own shaded cast fill (media\cast_fill.tga), opaque cast backing,
+  aggro and interrupt glows drawn inside the bar, outlined text, darker
+  neutral yellow, idle enemies' text not faded, `/efk test still`.
+- List.lua keeps no room for debuff/CC icons until `ns.aurasPorted` is true:
+  Phase 4 must set it (Auras.lua), or icons won't get their space.
 
 ## Key facts
 - Probe results: WTF\Account\JOOPSTRA\SavedVariables\EFProbe.lua. Only 3 of
