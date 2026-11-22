@@ -210,6 +210,12 @@ local function PlaceName(slot)
         targetName:SetWidth(targetWidth)
         targetName:SetJustifyH("RIGHT")
         if targetName:IsShown() then right = right - targetWidth - 4 end
+        local you = slot.targetYou
+        local size = math.max(10, ns.db.barHeight - 4)
+        you:SetSize(size, size)
+        you:ClearAllPoints()
+        you:SetPoint("RIGHT", slot.cell, "RIGHT", right + 2, 0)
+        if you:IsShown() then right = right - size end
     end
     local healthWidth = 0
     for _, choice in ipairs(HEALTH_TEXTS) do
@@ -450,6 +456,13 @@ local function NewCell()
     targetName:SetWordWrap(false)
     targetName:Hide()
 
+    -- When the enemy is attacking you: Blizzard's own combat swords (the
+    -- player frame's attack icon) where its target's name would be.
+    local targetYou = top:CreateTexture(nil, "OVERLAY")
+    targetYou:SetTexture("Interface\\CharacterFrame\\UI-StateIcon")
+    targetYou:SetTexCoord(0.5, 1, 0, 0.484375)
+    targetYou:Hide()
+
     local healthText = top:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     healthText:SetJustifyH("RIGHT")
     healthText:Hide()
@@ -489,7 +502,7 @@ local function NewCell()
 
     local slot = { cell = cell, health = health, top = top, name = name, aggro = aggro, aggroParts = aggroParts,
         selection = selection, marker = marker, focus = focus, hover = hover, classification = classification,
-        targetName = targetName, healthText = healthText, lowHealth = lowHealth, lowHealthGlow = lowHealthGlow,
+        targetName = targetName, targetYou = targetYou, healthText = healthText, lowHealth = lowHealth, lowHealthGlow = lowHealthGlow,
         lowHealthMask = lowHealthMask, backing = backing, background = background, totText = totText, level = level,
         tot = { frame = tot, portrait = portrait, glows = glows, target = targetGlow, power = power } }
     slot.cast = NewCastBar(slot)
@@ -876,8 +889,13 @@ end
 
 -- name: who the enemy is attacking, or nil. A secret name can't be compared,
 -- not even with nil.
-local function ShowTargetOf(slot, name, class, isPlayer)
+-- isYou: the enemy is attacking you: the swords icon instead of your name.
+local function ShowTargetOf(slot, name, class, isPlayer, isYou)
     local text = slot.targetName
+    local youShown = ns.db.showTargetOf and isYou and true or false
+    if youShown then name = nil end
+    local youChanged = slot.targetYou:IsShown() ~= youShown
+    slot.targetYou:SetShown(youShown)
     local shown = ns.db.showTargetOf and (issecretvalue(name) or name ~= nil)
     if shown then
         text:SetText(name)
@@ -885,7 +903,7 @@ local function ShowTargetOf(slot, name, class, isPlayer)
         text:SetTextColor(color.r, color.g, color.b)
     end
     -- A new name changes the room it takes (PlaceName), not only showing it.
-    local changed = text:IsShown() ~= shown or (shown and text:GetText() ~= slot.placedTargetName)
+    local changed = youChanged or text:IsShown() ~= shown or (shown and text:GetText() ~= slot.placedTargetName)
     text:SetShown(shown)
     if changed then
         slot.placedTargetName = shown and text:GetText() or nil
@@ -899,7 +917,7 @@ local function UpdateEnemyTarget(slot)
         local _, class = UnitClass(target)
         local name = UnitName(target)
         if not issecretvalue(name) and name == nil then name = UNKNOWN end
-        ShowTargetOf(slot, name, class, UnitIsPlayer(target))
+        ShowTargetOf(slot, name, class, UnitIsPlayer(target), UnitIsUnit(target, "player"))
     else
         ShowTargetOf(slot, nil)
     end
