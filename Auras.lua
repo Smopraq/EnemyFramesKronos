@@ -136,7 +136,7 @@ local function NewIcon(parent)
     cooldown:SetSwipeColor(0, 0, 0, 0.6)
     cooldown.noCooldownCount = true -- (OmniCC: the icon has its own timer)
     cooldown:SetFrameLevel(icon:GetFrameLevel() + 1)
-    local glow = NewGlow(icon, texture, 1, 1, 1, 0.9, 4, true, true)
+    local glow = NewGlow(icon, texture, 1, 1, 1, 0.7, 3, true, true)
     glow:SetFrameLevel(icon:GetFrameLevel() + 2)
     -- The numbers over the swipe and the glow.
     local overlay = CreateFrame("Frame", nil, icon)
@@ -166,7 +166,7 @@ end
 
 -- The original's colors for the time left: white, yellow under a minute,
 -- orange under 10 seconds, red under 5. A bare number like OmniCC's: "12",
--- "2m", "1h", rounded down.
+-- "2m", "1h"; seconds rounded up, minutes and hours down.
 local function TimeColor(left)
     if left < 5 then return 1, 0.1, 0.1 end
     if left < 10 then return 1, 0.5, 0.1 end
@@ -179,7 +179,7 @@ local function ShowIconTime(icon, left)
     local text
     if left >= 3600 then text = ("%dh"):format(left / 3600)
     elseif left >= 60 then text = ("%dm"):format(left / 60)
-    else text = ("%d"):format(left) end
+    else text = ("%d"):format(math.ceil(left)) end -- (up, like Blizzard's countdowns: never a "0")
     if text ~= icon.shownText then
         icon.shownText = text
         timer:SetText(text)
@@ -206,7 +206,7 @@ local function ShowIcon(icon, aura)
     icon.texture:SetTexture(aura.icon)
     icon.count:SetText(aura.count and aura.count > 1 and aura.count or "")
     local color = TYPE_COLORS[aura.kind or ""]
-    if color then icon.glow:SetGlowColor(color[1], color[2], color[3], 0.9) end
+    if color then icon.glow:SetGlowColor(color[1], color[2], color[3], 0.7) end
     icon.glow:SetAlpha(color and 1 or 0)
     local duration, expiration = aura.duration or 0, aura.expiration or 0
     local hasTime = duration > 0 and expiration > 0
