@@ -33,36 +33,45 @@ local function SetHighlightArt(texture, coords)
     texture:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
 end
 
--- A thin border around region: four lines of the given color and
--- thickness, inside its edges, with a 1 pixel dark line just inside them so
--- it reads against any bar color. Its own frame (shown by its alpha, like
--- the textures it replaces), not faded with its parent.
-local function NewOutline(parent, region, r, g, b, a, size)
+-- A soft glow outside region, like a nameplate addon's target glow: no hard
+-- lines. Eight pieces of the addon's own white fade textures (media\),
+-- tinted: an edge piece along each side and a rounded corner piece at each
+-- corner, each fading out away from the bar. (The bar's own 1 pixel black
+-- edge is the thin border inside it.) Its own frame, shown by its alpha like
+-- the textures it replaces, and not faded with its parent.
+local MEDIA = "Interface\\AddOns\\EnemyFramesKronos\\media\\"
+local function NewGlow(parent, region, r, g, b, a, size)
     local frame = CreateFrame("Frame", nil, parent)
     frame:SetAllPoints(region)
     frame:SetFrameLevel(parent:GetFrameLevel() + 1)
     frame:SetIgnoreParentAlpha(true)
     frame:SetAlpha(0)
-    local function Line(inset, thickness, cr, cg, cb, ca, layer)
-        for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-            local line = frame:CreateTexture(nil, layer)
-            line:SetColorTexture(cr, cg, cb, ca)
-            local across = side == "TOP" or side == "BOTTOM"
-            local x, y = (side == "LEFT" and inset) or (side == "RIGHT" and -inset) or 0,
-                (side == "BOTTOM" and inset) or (side == "TOP" and -inset) or 0
-            if across then
-                line:SetPoint(side .. "LEFT", frame, side .. "LEFT", inset, y)
-                line:SetPoint(side .. "RIGHT", frame, side .. "RIGHT", -inset, y)
-                line:SetHeight(thickness)
-            else -- (between the top and bottom lines, so the corners aren't drawn twice)
-                line:SetPoint("TOP" .. side, frame, "TOP" .. side, x, -(inset + thickness))
-                line:SetPoint("BOTTOM" .. side, frame, "BOTTOM" .. side, x, inset + thickness)
-                line:SetWidth(thickness)
-            end
+    -- file, its two points on region's edge or corner, the coordinates that
+    -- turn its fade toward the bar (the files fade toward their bottom or
+    -- right side, and toward their bottom-right corner).
+    local pieces = {
+        { "glow_edge", "BOTTOMLEFT", "TOPLEFT", "BOTTOMRIGHT", "TOPRIGHT", { 0, 1, 0, 1 } }, -- top
+        { "glow_edge", "TOPLEFT", "BOTTOMLEFT", "TOPRIGHT", "BOTTOMRIGHT", { 0, 1, 1, 0 } }, -- bottom
+        { "glow_side", "TOPRIGHT", "TOPLEFT", "BOTTOMRIGHT", "BOTTOMLEFT", { 0, 1, 0, 1 } }, -- left
+        { "glow_side", "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT", { 1, 0, 0, 1 } }, -- right
+        { "glow_corner", "BOTTOMRIGHT", "TOPLEFT", nil, nil, { 0, 1, 0, 1 } },
+        { "glow_corner", "BOTTOMLEFT", "TOPRIGHT", nil, nil, { 1, 0, 0, 1 } },
+        { "glow_corner", "TOPRIGHT", "BOTTOMLEFT", nil, nil, { 0, 1, 1, 0 } },
+        { "glow_corner", "TOPLEFT", "BOTTOMRIGHT", nil, nil, { 1, 0, 1, 0 } },
+    }
+    for _, piece in ipairs(pieces) do
+        local texture = frame:CreateTexture(nil, "OVERLAY")
+        texture:SetTexture(MEDIA .. piece[1])
+        texture:SetTexCoord(unpack(piece[6]))
+        texture:SetVertexColor(r, g, b, a)
+        texture:SetPoint(piece[2], frame, piece[3])
+        if piece[4] then
+            texture:SetPoint(piece[4], frame, piece[5])
+            if piece[1] == "glow_edge" then texture:SetHeight(size) else texture:SetWidth(size) end
+        else
+            texture:SetSize(size, size)
         end
     end
-    Line(0, size, r, g, b, a, "OVERLAY")
-    Line(size, 1, 0, 0, 0, 0.6, "ARTWORK")
     return frame
 end
 
@@ -388,12 +397,13 @@ local function NewCell()
 
     -- Target, focus and mouseover borders: over the aggro mark (and the
     -- threat warning), but never faded with it. 12.x drew the retail raid
-    -- frame's thin white border (an atlas 1.14.2 lacks); the classic file's
-    -- thick yellow highlight looked crude, so it's drawn here: thin lines.
-    local selection = NewOutline(aggro, cell, 1, 1, 1, 0.95, 2)
-    local focus = NewOutline(aggro, cell, FOCUS_COLOR.r, FOCUS_COLOR.g, FOCUS_COLOR.b, 0.9, 2)
-    local hover = NewOutline(aggro, cell, 1, 1, 1, 0.6, 1)
-    selection:SetFrameLevel(focus:GetFrameLevel() + 1) -- (your target's border over your focus's)
+    -- frame's thin white border (an atlas 1.14.2 lacks); here they're soft
+    -- glows outside the bar: light blue for your target, gold for your focus,
+    -- a faint white for the mouseover.
+    local selection = NewGlow(aggro, cell, 0.3, 0.7, 1, 1, 7)
+    local focus = NewGlow(aggro, cell, FOCUS_COLOR.r, FOCUS_COLOR.g, FOCUS_COLOR.b, 0.9, 7)
+    local hover = NewGlow(aggro, cell, 1, 1, 1, 0.45, 5)
+    selection:SetFrameLevel(focus:GetFrameLevel() + 1) -- (your target's glow over your focus's)
 
     -- Blizzard's low health warning, added on so the name stays white. The
     -- frame's alpha shows it, the texture's pulses (List.lua).
