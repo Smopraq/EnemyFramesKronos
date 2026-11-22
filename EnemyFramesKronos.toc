@@ -5,6 +5,10 @@
 ## Version: 1.4.0-kronos.1
 ## SavedVariables: EnemyFramesKronosDB
 
+libs\LibStub.lua
+libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+libs\LibClassicCasterino\LibClassicCasterino.lua
+
 Core.lua
 Frames.lua
 Auras.lua

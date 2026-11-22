@@ -38,14 +38,22 @@ end
 -- tinted: an edge piece along each side and a rounded corner piece at each
 -- corner, each fading out away from the bar. (The bar's own 1 pixel black
 -- edge is the thin border inside it.) Its own frame, shown by its alpha like
--- the textures it replaces, and not faded with its parent.
+-- the textures it replaces, and not faded with its parent, unless
+-- followParent (then it's shown, and its parent's alpha shows it).
+-- glow:SetGlowColor(r, g, b, a) recolors it.
 local MEDIA = "Interface\\AddOns\\EnemyFramesKronos\\media\\"
-local function NewGlow(parent, region, r, g, b, a, size)
+local function SetGlowColor(frame, r, g, b, a)
+    for _, texture in ipairs(frame.textures) do texture:SetVertexColor(r, g, b, a or 1) end
+end
+local function NewGlow(parent, region, r, g, b, a, size, followParent)
     local frame = CreateFrame("Frame", nil, parent)
     frame:SetAllPoints(region)
     frame:SetFrameLevel(parent:GetFrameLevel() + 1)
-    frame:SetIgnoreParentAlpha(true)
-    frame:SetAlpha(0)
+    if not followParent then
+        frame:SetIgnoreParentAlpha(true)
+        frame:SetAlpha(0)
+    end
+    frame.textures, frame.SetGlowColor = {}, SetGlowColor
     -- file, its two points on region's edge or corner, the coordinates that
     -- turn its fade toward the bar (the files fade toward their bottom or
     -- right side, and toward their bottom-right corner).
@@ -61,6 +69,7 @@ local function NewGlow(parent, region, r, g, b, a, size)
     }
     for _, piece in ipairs(pieces) do
         local texture = frame:CreateTexture(nil, "OVERLAY")
+        frame.textures[#frame.textures + 1] = texture
         texture:SetTexture(MEDIA .. piece[1])
         texture:SetTexCoord(unpack(piece[6]))
         texture:SetVertexColor(r, g, b, a)
@@ -123,6 +132,9 @@ local function NewAggro(cell, top, name)
     end
     parts.glow = aggro:CreateTexture(nil, "ARTWORK")
     SetHighlightArt(parts.glow, AGGRO_COORDS)
+    -- The Soft glow style (this port's default): the target glow's look in
+    -- the highlight color, close around the bar.
+    parts.soft = NewGlow(aggro, cell, 1, 0, 0, 1, 6, true)
     parts.glow:SetAllPoints(cell)
     parts.stripe = aggro:CreateTexture(nil, "ARTWORK")
     parts.stripe:SetPoint("TOPLEFT")
@@ -400,10 +412,16 @@ local function NewCell()
     -- frame's thin white border (an atlas 1.14.2 lacks); here they're soft
     -- glows outside the bar: light blue for your target, gold for your focus,
     -- a faint white for the mouseover.
-    local selection = NewGlow(aggro, cell, 0.3, 0.7, 1, 1, 7)
-    local focus = NewGlow(aggro, cell, FOCUS_COLOR.r, FOCUS_COLOR.g, FOCUS_COLOR.b, 0.9, 7)
-    local hover = NewGlow(aggro, cell, 1, 1, 1, 0.45, 5)
-    selection:SetFrameLevel(focus:GetFrameLevel() + 1) -- (your target's glow over your focus's)
+    -- Wider than the red aggro glow (6) and under it: with both, red hugs
+    -- the bar and the blue shows as a halo outside it.
+    local selection = NewGlow(aggro, cell, 0.3, 0.7, 1, 1, 10)
+    local focus = NewGlow(aggro, cell, FOCUS_COLOR.r, FOCUS_COLOR.g, FOCUS_COLOR.b, 0.9, 10)
+    local hover = NewGlow(aggro, cell, 1, 1, 1, 0.45, 6)
+    local level = aggro:GetFrameLevel()
+    hover:SetFrameLevel(level + 1)
+    focus:SetFrameLevel(level + 1)
+    selection:SetFrameLevel(level + 2) -- (your target's glow over your focus's)
+    aggroParts.soft:SetFrameLevel(level + 3)
 
     -- Blizzard's low health warning, added on so the name stays white. The
     -- frame's alpha shows it, the texture's pulses (List.lua).
@@ -639,6 +657,10 @@ local function StyleParts(parts, glows, r, g, b)
     end
     parts.glow:SetShown(bars and style == "GLOW")
     parts.glow:SetVertexColor(r, g, b)
+    if parts.soft then
+        parts.soft:SetShown(bars and style == "SOFT")
+        parts.soft:SetGlowColor(r, g, b, 1)
+    end
     parts.stripe:SetShown(bars and style == "STRIPE")
     parts.stripe:SetColorTexture(r, g, b)
     parts.stripe:SetWidth(size * 2)
@@ -940,11 +962,12 @@ end
 local function UpdateCast(slot)
     local unit = slot.unit
     local isChannel = false
-    local name, text, texture, startTime, endTime, _, _, notInterruptible = UnitCastingInfo(unit)
+    local name, text, texture, startTime, endTime, _, _, notInterruptible = ns.UnitCastingInfo(unit)
     if not Present(name) then
         isChannel = true
-        name, text, texture, startTime, endTime, _, notInterruptible = UnitChannelInfo(unit)
+        name, text, texture, startTime, endTime, _, notInterruptible = ns.UnitChannelInfo(unit)
     end
+    text = text or name -- (the library gives only the spell's name)
     notInterruptible = notInterruptible == true
     if Present(name) and not (startTime and endTime) then name = nil end -- (no times: nothing to draw)
     if ns.db.showCasts and Present(name) then

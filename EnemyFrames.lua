@@ -77,7 +77,7 @@ for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_
     events:RegisterEvent(event)
 end
 events:RegisterUnitEvent("UNIT_AURA", "player") -- (a tank stance's buff)
-events:SetScript("OnEvent", function(_, event, unit)
+local function OnEvent(_, event, unit)
     if event == "ADDON_LOADED" then
         if unit ~= ADDON_NAME then return end
         EnemyFramesKronosDB = EnemyFramesKronosDB or {}
@@ -92,6 +92,9 @@ events:SetScript("OnEvent", function(_, event, unit)
             local color = saved[key]
             if type(color) ~= "string" or not color:find("^%x%x%x%x%x%x%x%x$") then saved[key] = defaults[key] end
         end
+        -- Soft glow became the default after the first test builds, which
+        -- saved Border: once, it's switched (there's no settings page yet).
+        if not saved.softGlowDefault then saved.aggroStyle, saved.softGlowDefault = "SOFT", true end
         -- Not in this port (see the top of this file).
         saved.style, saved.giantPlates, saved.threatWarning = "BARS", false, false
         db = saved
@@ -168,4 +171,18 @@ events:SetScript("OnEvent", function(_, event, unit)
             if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then MoveCasterUp(slot) end
         end
     end
-end)
+end
+events:SetScript("OnEvent", OnEvent)
+
+-- Other units' casts come from LibClassicCasterino (see Core.lua), as the
+-- same events for their nameplate units; the game's own cast events, which
+-- it also passes on for you, aren't needed then.
+local SPELLCAST_EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
+    "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START",
+    "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_CHANNEL_STOP" }
+if ns.LibCC then
+    for _, event in ipairs(SPELLCAST_EVENTS) do
+        events:UnregisterEvent(event)
+        ns.LibCC.RegisterCallback(ns, event, function(_, unit) OnEvent(nil, event, unit) end)
+    end
+end

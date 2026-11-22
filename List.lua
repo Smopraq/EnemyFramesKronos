@@ -221,7 +221,7 @@ local function Refresh(gone)
             isListed[slot] = true
             joined = joined or UnitAffectingCombat(slot.unit)
             if (ns.db.castersFirst or ns.db.castersOwnList)
-                and (Present(UnitCastingInfo(slot.unit)) or Present(UnitChannelInfo(slot.unit))) then
+                and (Present(ns.UnitCastingInfo(slot.unit)) or Present(ns.UnitChannelInfo(slot.unit))) then
                 joinedCasting[#joinedCasting + 1] = slot
             end
         end

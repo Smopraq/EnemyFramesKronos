@@ -26,7 +26,7 @@ local CC_COLOR = CreateColor(0.3, 0.6, 1) -- unlike any cast bar's
 local OFFSCREEN = "nameplateShowOffscreen" -- Blizzard's Show Offscreen Nameplates
 
 local AGGRO_COLOR = HIGH_THREAT_COLOR or RED_FONT_COLOR
-local AGGRO_STYLES = { { "BORDER", "Border" }, { "GLOW", "Raid frame border" }, { "CORNERS", "Corner marks" },
+local AGGRO_STYLES = { { "SOFT", "Soft glow" }, { "BORDER", "Border" }, { "GLOW", "Raid frame border" }, { "CORNERS", "Corner marks" },
     { "STRIPE", "Side stripe" }, { "NAME", "Name color" }, { "NONE", "None" } }
 local CORNER_LENGTH = 10
 local MARKER_TEXTURE = "Interface\\TargetingFrame\\UI-RaidTargetingIcons" -- 4 by 4 icons
@@ -102,7 +102,7 @@ local TEXT_SIZE = 10 -- GameFontHighlightSmall's
 
 local defaults = {
     giantPlates = false, showIdle = false, groupCombatOnly = false, instancesOnly = false, showDebuffs = true,
-    showDispellable = true, aggroStyle = "BORDER", aggroOn = "YOU", aggroSize = 3,
+    showDispellable = true, aggroStyle = "SOFT", aggroOn = "YOU", aggroSize = 3,
     markerPosition = "NAME", markerSize = 14, showCC = true, ccBreakableOnly = true, debuffsFrom = "MINE",
     showCasts = true, castPosition = "TOP", castHeight = 12, castText = true, castIcon = true, castFlash = true,
     castOnlyInterruptible = false, castersFirst = false, castersOwnList = false, castersPlace = "NEXT",
@@ -290,6 +290,20 @@ ns.CLASSIFICATION_ATLASES, ns.FOCUS_COLOR, ns.TARGET_SHARE = CLASSIFICATION_ATLA
 ns.HEALTH_TEXTS, ns.TOT, ns.defaults, ns.Active = HEALTH_TEXTS, TOT, defaults, Active
 ns.BAR_TEXTURES, ns.BAR_COLORS = BAR_TEXTURES, BAR_COLORS
 ns.RAID_HIGHLIGHTS, ns.AGGRO_COORDS, ns.TARGET_COORDS = RAID_HIGHLIGHTS, AGGRO_COORDS, TARGET_COORDS
+
+-- Casts. On this client UnitCastingInfo answers only for you, and the game
+-- sends no cast events for other units: LibClassicCasterino (as Kui
+-- Nameplates uses it) rebuilds other units' casts from the combat log, with
+-- its own cast times for monster spells, and fires the same UNIT_SPELLCAST_*
+-- events for their nameplate units. Without it, the game's own answers.
+local LibCC = LibStub and LibStub("LibClassicCasterino", true)
+ns.LibCC = LibCC
+if LibCC then
+    ns.UnitCastingInfo = function(unit) return LibCC:UnitCastingInfo(unit) end
+    ns.UnitChannelInfo = function(unit) return LibCC:UnitChannelInfo(unit) end
+else
+    ns.UnitCastingInfo, ns.UnitChannelInfo = UnitCastingInfo, UnitChannelInfo
+end
 ns.FONTS, ns.OUTLINES = FONTS, OUTLINES
 ns.Choice, ns.TitleShown = Choice, TitleShown
 ns.ClickToTarget, ns.FrameSize, ns.IconSize, ns.NewFrame = ClickToTarget, FrameSize, IconSize, NewFrame
