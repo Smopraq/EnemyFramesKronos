@@ -15,7 +15,7 @@
 -- `ns`; only this one switches anything on):
 --   Core.lua         constants, defaults and the grid
 --   Frames.lua       an enemy's frame, and casts
---   Auras.lua        debuffs and crowd control (Phase 4; for now: the update list)
+--   Auras.lua        debuffs, buffs you can dispel and crowd control
 --   List.lua         who's listed, and the layout
 --   Kronos.lua       what Test, Clicking and Settings provided, until they're ported
 --   EnemyFrames.lua  loading and events

@@ -20,6 +20,7 @@ local function UpdateSize()
         ApplyStyle(slot)
         PlaceName(slot)
         PlaceCastBar(slot)
+        if ns.StyleAuras then ns.StyleAuras(slot) end
     end
     if ns.testing and ns.ShowSamples then ns.ShowSamples() end
     Layout()

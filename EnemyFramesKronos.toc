@@ -8,6 +8,10 @@
 libs\LibStub.lua
 libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 libs\LibClassicCasterino\LibClassicCasterino.lua
+libs\LibClassicDurations\core.lua
+libs\LibClassicDurations\classAbilities.lua
+libs\LibClassicDurations\diminishingReturns.lua
+libs\LibClassicDurations\npcAbilities.lua
 
 Core.lua
 Frames.lua

@@ -40,3 +40,16 @@ Plan doc: https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
   icons, debuff grid with big yellow outlined durations).
 - Verify: luajit syntax check + stubbed harnesses (scratchpad, not durable:
   rebuild if needed). Commit + tag rollback/<date>-<n> after each change.
+
+## Phase 4 (auras), first build
+- Auras.lua: own icons from UnitAura (no aura container in 1.14.2). Durations
+  from embedded LibClassicDurations (libs\, copied unchanged from Kui_Nameplates\lib;
+  no license file there, unverified) by spell ID or name. "Yours" = caster
+  "player" or your SPELL_AURA_* in the combat log (the server may not say who cast).
+- Crowd control by NAME (GetSpellInfo of ID lists in Auras.lua): breakable covers
+  the bar (blue cast-bar look, spell + enemy name, seconds); stuns/silences = icon
+  left of the bar. Dispellable buffs: Magic + Frenzy/Enrage by name, soft type glow.
+- Cast bar (and CC bar) show the enemy name small under the spell (L agreed).
+- /efk test(+still) show sample auras; /efk auras prints the target's raw aura data
+  (use it to check what HermesProxy sends: spell IDs, durations, caster).
+- Not verified in game yet. OTHER_CC_IDS were written from memory.

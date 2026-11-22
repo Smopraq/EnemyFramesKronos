@@ -3,8 +3,9 @@
 -- lose and gain health, switch targets, and two of them cast over and over.
 -- /efk test turns them on and off (/efk test still: nothing moves or casts);
 -- a fight or a loading screen ends them.
--- (A port of 12.x's Test.lua without the debuff and crowd control samples,
--- which come with Phase 4.)
+-- They also show debuffs (with stacks and the time left), buffs you can
+-- dispel, crowd control over the bar (Polymorph, Freezing Trap) and a stun
+-- left of it; the times run down and start over (test still: they stand).
 
 local _, ns = ...
 
@@ -33,6 +34,47 @@ local SAMPLE_ENEMIES = {
         { "Jaina", "MAGE" }, nil, nil, 1300, 15, "Humanoid", "SHAMAN" },
     { "Mangy Wolf", 1, false, false, false, nil, nil, nil, nil, nil, 280, 7, "Beast", nil, true },
 }
+-- Each sample's auras: spell ID (for its name and icon in your language),
+-- the icon if the game has no such spell, its English name, the dispel
+-- type, its duration, the seconds left at the start, stacks. The first list
+-- is harmful, the second helpful. Crowd control is told apart by name, as
+-- an enemy's is (Auras.lua).
+local I = "Interface\\Icons\\"
+local SAMPLE_AURAS = {
+    { {
+        { 772, I .. "Ability_Gouge", "Rend", nil, 21, 14 },
+        { 7386, I .. "Ability_Warrior_Sunder", "Sunder Armor", nil, 30, 26, 5 },
+        { 1160, I .. "Ability_Warrior_WarCry", "Demoralizing Shout", nil, 30, 8 },
+        { 1715, I .. "Ability_ShockWave", "Hamstring", nil, 15, 4 },
+        { 853, I .. "Spell_Holy_SealOfMight", "Hammer of Justice", "Magic", 6, 4 },
+    }, {} },
+    { {
+        { 172, I .. "Spell_Shadow_AbominationExplosion", "Corruption", "Magic", 18, 11 },
+        { 980, I .. "Spell_Shadow_CurseOfSargeras", "Curse of Agony", "Curse", 24, 19 },
+    }, {
+        { 168, I .. "Spell_Frost_FrostArmor02", "Frost Armor", "Magic", 1800, 1420 },
+    } },
+    { {
+        { 118, I .. "Spell_Nature_Polymorph", "Polymorph", "Magic", 50, 37 },
+    }, {} },
+    { {
+        { 589, I .. "Spell_Shadow_ShadowWordPain", "Shadow Word: Pain", "Magic", 18, 7 },
+    }, {
+        { 8269, I .. "Ability_Druid_ChallangingRoar", "Frenzy", nil, 0, 0 },
+        { 1459, I .. "Spell_Holy_MagicalSentry", "Arcane Intellect", "Magic", 1800, 95 },
+    } },
+    { {
+        { 770, I .. "Spell_Nature_FaerieFire", "Faerie Fire", "Magic", 40, 33 },
+        { 8921, I .. "Spell_Nature_StarFall", "Moonfire", "Magic", 12, 9 },
+        { 5570, I .. "Spell_Nature_InsectSwarm", "Insect Swarm", nil, 12, 2.5 },
+    }, {
+        { 324, I .. "Spell_Nature_LightningShield", "Lightning Shield", "Magic", 600, 340 },
+    } },
+    { {
+        { 3355, I .. "Spell_Frost_ChainsOfIce", "Freezing Trap Effect", "Magic", 20, 16 },
+    }, {} },
+}
+
 -- Who the Kobold Geomancer and the Riverpaw Mystic switch between.
 local SAMPLE_TARGETS = { [2] = { true, { "Uther", "PALADIN" } }, [5] = { { "Jaina", "MAGE" }, true } }
 local MOVE_SECONDS, SWITCH_EVERY = 2, 3
@@ -83,6 +125,27 @@ local function ShowSampleCast(sample, spell)
     StartCast(sample, false, spell.name, spell.icon, now, sample.cast.endMs, spell.locked or false)
 end
 
+-- A sample's auras as UnitAura would give them: running (starting over at
+-- their end) or, standing still, frozen at their seconds left.
+local function SampleAuraList(list)
+    local now, auras = GetTime(), {}
+    for _, spec in ipairs(list) do
+        local name, _, icon = GetSpellInfo(spec[1])
+        local duration, left = spec[5], spec[6]
+        auras[#auras + 1] = { name = name or spec[3], icon = icon or spec[2], kind = spec[4], count = spec[7] or 0,
+            duration = duration, expiration = duration > 0 and now + left or 0,
+            loop = not still or nil, frozen = still and duration > 0 and left or nil }
+    end
+    return auras
+end
+
+local function ShowSampleAuras(sample, i)
+    if not ns.ShowSampleAuras then return end
+    if ns.StyleAuras then ns.StyleAuras(sample) end
+    local spec = SAMPLE_AURAS[i] or { {}, {} }
+    ns.ShowSampleAuras(sample, SampleAuraList(spec[1]), SampleAuraList(spec[2]))
+end
+
 local function ShowSamples()
     for i, enemy in ipairs(SAMPLE_ENEMIES) do
         local sample = samples[i]
@@ -108,6 +171,7 @@ local function ShowSamples()
         sample.selection:SetAlpha(enemy[5] and 1 or 0)
         sample.health:SetAlpha(enemy[15] and ns.FADED or 1)
         ShowSampleCast(sample, not still and enemy[7] or nil)
+        ShowSampleAuras(sample, i)
     end
 end
 
@@ -177,9 +241,12 @@ SlashCmdList.ENEMYFRAMESKRONOS = function(msg)
         ToggleTest()
     elseif msg == "test still" or msg == "still" then
         ToggleTest(true)
+    elseif msg == "auras" and ns.PrintAuras then
+        ns.PrintAuras()
     else
-        print("|cffff5e00Enemy Frames|r: /efk test - sample frames with casts, on or off")
+        print("|cffff5e00Enemy Frames|r: /efk test - sample frames with casts and debuffs, on or off")
         print("|cffff5e00Enemy Frames|r: /efk test still - the same, standing still and not casting")
+        print("|cffff5e00Enemy Frames|r: /efk auras - your target's auras as the game gives them (to check timers)")
     end
 end
 

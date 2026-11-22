@@ -320,18 +320,40 @@ local function NewCastBar(slot)
     spark:SetTexture(CAST_SPARK)
     spark:SetBlendMode("ADD")
     local text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- (sized in ApplyStyle)
-    text:SetPoint("LEFT", 2, 0)
-    text:SetPoint("RIGHT", -2, 0)
     text:SetJustifyH("LEFT")
     text:SetWordWrap(false)
+    -- Who is casting: the bar covers the enemy's name, so it's under the
+    -- spell's, small and gray (PlaceTwoLines).
+    local who = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    who:SetJustifyH("LEFT")
+    who:SetWordWrap(false)
+    who:SetTextColor(0.82, 0.82, 0.85)
     -- Seconds left, in yellow at the right end (the ticker counts it down).
     local timer = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     timer:SetPoint("RIGHT", -3, 0)
     timer:SetTextColor(1, 0.82, 0)
-    text:SetPoint("RIGHT", timer, "LEFT", -2, 0)
     flash:SetFrameLevel(bar:GetFrameLevel() + 1) -- (the inner glow over the fill)
     return { frame = frame, flash = flash, glow = glow, icon = icon, shield = shield, bar = bar, background = background,
-        grayBackground = grayBackground, grayFill = grayFill, spark = spark, text = text, timer = timer }
+        grayBackground = grayBackground, grayFill = grayFill, spark = spark, text = text, who = who, timer = timer }
+end
+
+-- A bar over the enemy's bar (a cast's, crowd control's): the spell's name,
+-- and under it the enemy's, small, so you still know who it is. Too low for
+-- two lines (a cast bar under the bar): the spell's name only.
+local function PlaceTwoLines(text, who, timer, height)
+    local bar = text:GetParent()
+    local two = height >= 18
+    text:ClearAllPoints()
+    who:ClearAllPoints()
+    if two then
+        text:SetPoint("BOTTOMLEFT", bar, "LEFT", 3, 0)
+        who:SetPoint("TOPLEFT", bar, "LEFT", 3, -1)
+        who:SetPoint("RIGHT", timer, "LEFT", -2, 0)
+    else
+        text:SetPoint("LEFT", bar, "LEFT", 3, 0)
+    end
+    text:SetPoint("RIGHT", timer, "LEFT", -2, 0)
+    who:SetShown(two)
 end
 
 -- The room a cast bar under the bar takes, so the next row starts below it.
@@ -365,7 +387,9 @@ local function PlaceCastBar(slot)
     cast.bar:SetPoint("TOPLEFT", ns.db.castIcon and height or 0, 0)
     cast.bar:SetPoint("BOTTOMRIGHT")
     cast.spark:SetSize(height, height * 2) -- (the classic spark sits in the middle of its square file)
+    PlaceTwoLines(cast.text, cast.who, cast.timer, height)
     cast.text:SetShown(ns.db.castText)
+    if not ns.db.castText then cast.who:Hide() end
 end
 
 -- An atlas, or a file (its path has a backslash). A file after an atlas would
@@ -598,6 +622,9 @@ local function ApplyStyle(slot)
         local file, size = text:GetFont()
         text:SetFont(file, size, "OUTLINE")
     end
+    ApplyFont(slot.cast.who, GameFontHighlightSmall, true)
+    local file, size = slot.cast.who:GetFont()
+    slot.cast.who:SetFont(file, math.max(7, size - 2), "OUTLINE")
     for _, text in ipairs({ slot.info, slot.hp }) do
         ApplyFont(text, GameFontHighlightSmall, true)
         local file, size, flags = text:GetFont()
@@ -1087,6 +1114,7 @@ local function StartCast(slot, isChannel, text, texture, startTime, endTime, not
     SetShownAlpha(cast.icon, notInterruptible, true)
     SetShownAlpha(cast.shield, notInterruptible)
     cast.text:SetText(text)
+    cast.who:SetText(slot.name:GetText())
     if ns.db.castFlash then SetShownAlpha(cast.flash, notInterruptible, true) else cast.flash:SetAlpha(0) end
     if ns.db.castOnlyInterruptible then SetShownAlpha(cast.frame, notInterruptible, true) else cast.frame:SetAlpha(1) end
     cast.frame:Show()
@@ -1275,4 +1303,7 @@ ns.Present, ns.UpdateCast, ns.ShowInterrupted, ns.UpdateLook = Present, UpdateCa
 ns.UpdatePower, ns.UpdateFade = UpdatePower, UpdateFade
 ns.SetArt, ns.NewGradient, ns.ShowGradient, ns.UpdateGradient = SetArt, NewGradient, ShowGradient, UpdateGradient
 ns.InfoText, ns.ShortNumber = InfoText, ShortNumber
+-- For Auras.lua's crowd control bar, which looks like a cast bar.
+ns.NewGlow, ns.ApplyFont, ns.SetShaded, ns.PlaceTwoLines = NewGlow, ApplyFont, SetShaded, PlaceTwoLines
+ns.CAST_TEXTURE, ns.CAST_SPARK, ns.CAST_BACK = CAST_TEXTURE, CAST_SPARK, CAST_BACK
 ns.ShowLevel, ns.UpdateLevel, ns.UpdateRole, ns.ShowWarning = ShowLevel, UpdateLevel, UpdateRole, ShowWarning
