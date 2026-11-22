@@ -186,9 +186,14 @@ local function PlaceName(slot)
     local tot = ns.db.style == "TOT"
     local left, right = 4, -4
     if tot then left = 44 end -- the portrait's right edge, + 2
-    if not tot and ns.db.markerPosition == "NAME" and slot.marker:IsShown() then left = left + ns.db.markerSize + 1 end
+    -- Two lines (this port): the name and who it's attacking on top, the
+    -- level, type and class, and the health under them, like a nameplate.
+    local twoLines = not tot and ns.db.showInfo
+    local nameY = twoLines and math.floor(ns.db.barHeight / 2) - 7 or 0
+    local iconSize = twoLines and math.min(ns.db.markerSize, 12) or ns.db.markerSize
+    if not tot and ns.db.markerPosition == "NAME" and slot.marker:IsShown() then left = left + iconSize + 1 end
     local classification = slot.classification
-    if classification:IsShown() then left = left + ns.db.markerSize + 1 end
+    if classification:IsShown() then left = left + iconSize + 1 end
     local level = slot.level
     if level:IsShown() then left = left + LevelWidth() + 2 end
     local targetName = slot.targetName
@@ -206,15 +211,15 @@ local function PlaceName(slot)
         local measure = targetName.GetUnboundedStringWidth or targetName.GetStringWidth
         local needed = math.ceil(measure(targetName) or 0) + 2
         if needed > 2 then targetWidth = math.min(targetWidth, needed) end
-        targetName:SetPoint("RIGHT", slot.cell, "RIGHT", right, 0)
+        targetName:SetPoint("RIGHT", slot.cell, "RIGHT", right, nameY)
         targetName:SetWidth(targetWidth)
         targetName:SetJustifyH("RIGHT")
         if targetName:IsShown() then right = right - targetWidth - 4 end
         local you = slot.targetYou
-        local size = math.max(10, ns.db.barHeight - 4)
+        local size = twoLines and 12 or math.min(16, math.max(10, ns.db.barHeight - 8))
         you:SetSize(size, size)
         you:ClearAllPoints()
-        you:SetPoint("RIGHT", slot.cell, "RIGHT", right + 2, 0)
+        you:SetPoint("RIGHT", slot.cell, "RIGHT", right + 2, nameY)
         if you:IsShown() then right = right - size end
     end
     local healthWidth = 0
@@ -234,18 +239,27 @@ local function PlaceName(slot)
         slot.name:SetPoint("TOPLEFT", slot.cell, "TOPLEFT", left, -5)
         slot.name:SetSize(TOT.width - 8 - left, 10) -- Blizzard's 68 x 10
     else
-        slot.name:SetPoint("LEFT", slot.cell, "LEFT", left, 0)
-        slot.name:SetPoint("RIGHT", slot.cell, "RIGHT", right, 0)
+        slot.name:SetPoint("LEFT", slot.cell, "LEFT", left, nameY)
+        slot.name:SetPoint("RIGHT", slot.cell, "RIGHT", right, nameY)
     end
+    -- The second line: health at the right, the rest left of it.
+    local infoY = nameY - 11
+    slot.hp:ClearAllPoints()
+    slot.hp:SetPoint("RIGHT", slot.cell, "RIGHT", -4, infoY)
+    slot.info:ClearAllPoints()
+    slot.info:SetPoint("LEFT", slot.cell, "LEFT", 4, infoY)
+    slot.info:SetPoint("RIGHT", slot.hp, "LEFT", -4, 0)
+    slot.info:SetShown(twoLines)
+    slot.hp:SetShown(twoLines)
     level:ClearAllPoints()
     level:SetPoint("RIGHT", slot.name, "LEFT", -2, 0)
     level:SetWidth(LevelWidth())
     local beforeName = level:IsShown() and level or slot.name
-    classification:SetSize(ns.db.markerSize, ns.db.markerSize)
+    classification:SetSize(iconSize, iconSize)
     classification:ClearAllPoints()
     classification:SetPoint("RIGHT", beforeName, "LEFT", -1, 0)
     local marker = slot.marker
-    marker:SetSize(ns.db.markerSize, ns.db.markerSize)
+    marker:SetSize(iconSize, iconSize)
     marker:ClearAllPoints()
     if tot then
         marker:SetPoint("CENTER", slot.tot.portrait, "TOP")
@@ -296,8 +310,13 @@ local function NewCastBar(slot)
     text:SetPoint("RIGHT", -2, 0)
     text:SetJustifyH("LEFT")
     text:SetWordWrap(false)
+    -- Seconds left, in yellow at the right end (the ticker counts it down).
+    local timer = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    timer:SetPoint("RIGHT", -3, 0)
+    timer:SetTextColor(1, 0.82, 0)
+    text:SetPoint("RIGHT", timer, "LEFT", -2, 0)
     return { frame = frame, flash = flash, glow = glow, icon = icon, shield = shield, bar = bar, background = background,
-        grayBackground = grayBackground, grayFill = grayFill, spark = spark, text = text }
+        grayBackground = grayBackground, grayFill = grayFill, spark = spark, text = text, timer = timer }
 end
 
 -- The room a cast bar under the bar takes, so the next row starts below it.
@@ -463,6 +482,13 @@ local function NewCell()
     targetYou:SetTexCoord(0.5, 1, 0, 0.484375)
     targetYou:Hide()
 
+    -- The second line (PlaceName): level, type and class; health.
+    local info = top:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    info:SetJustifyH("LEFT")
+    info:SetWordWrap(false)
+    local hp = top:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    hp:SetJustifyH("RIGHT")
+
     local healthText = top:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     healthText:SetJustifyH("RIGHT")
     healthText:Hide()
@@ -502,7 +528,7 @@ local function NewCell()
 
     local slot = { cell = cell, health = health, top = top, name = name, aggro = aggro, aggroParts = aggroParts,
         selection = selection, marker = marker, focus = focus, hover = hover, classification = classification,
-        targetName = targetName, targetYou = targetYou, healthText = healthText, lowHealth = lowHealth, lowHealthGlow = lowHealthGlow,
+        targetName = targetName, targetYou = targetYou, info = info, hp = hp, healthText = healthText, lowHealth = lowHealth, lowHealthGlow = lowHealthGlow,
         lowHealthMask = lowHealthMask, backing = backing, background = background, totText = totText, level = level,
         tot = { frame = tot, portrait = portrait, glows = glows, target = targetGlow, power = power } }
     slot.cast = NewCastBar(slot)
@@ -550,7 +576,17 @@ local function ApplyStyle(slot)
     ApplyFont(slot.targetName, GameFontHighlightSmall, true)
     ApplyFont(slot.level, GameFontHighlightSmall, true)
     ApplyFont(slot.healthText, GameFontDisable)
-    ApplyFont(slot.cast.text, GameFontHighlightSmall, true)
+    -- Cast text bold and outlined, like the original's, over any fill.
+    for _, text in ipairs({ slot.cast.text, slot.cast.timer }) do
+        ApplyFont(text, GameFontHighlightSmall, true)
+        local file, size = text:GetFont()
+        text:SetFont(file, size, "OUTLINE")
+    end
+    for _, text in ipairs({ slot.info, slot.hp }) do
+        ApplyFont(text, GameFontHighlightSmall, true)
+        local file, size, flags = text:GetFont()
+        text:SetFont(file, math.max(7, size - 2), flags)
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -754,6 +790,64 @@ local function ShowHealthText(slot, health, maxHealth, percent)
     end
 end
 
+-- The second line (PlaceName). Left: the level in Blizzard's difficulty
+-- color ("+" for elites, "??" for bosses), the creature type in gray, and the
+-- class in its class color (not for monster warriors: most monsters are, so
+-- it would say nothing). Right: the health, real if MobHealth3 (or
+-- RealMobHealth) knows it, else the percentage this server sends.
+local function Hex(color)
+    return ("%02x%02x%02x"):format(math.floor(color.r * 255 + 0.5), math.floor(color.g * 255 + 0.5),
+        math.floor(color.b * 255 + 0.5))
+end
+-- (Also for the Test samples, which have no unit.)
+local function InfoText(level, classification, creatureType, className, class, isPlayer)
+    local elite = classification == "elite" or classification == "rareelite" or classification == "worldboss"
+    local parts = {}
+    if level and level > 0 then
+        parts[1] = ("|cff%s%d%s|r"):format(Hex(GetCreatureDifficultyColor(level)), level, elite and "+" or "")
+    else
+        parts[1] = "|cffff3030??|r"
+    end
+    if creatureType and not isPlayer then parts[#parts + 1] = "|cffa8a8a8" .. creatureType .. "|r" end
+    local color = class and RAID_CLASS_COLORS[class]
+    if className and color and (isPlayer or class ~= "WARRIOR") then
+        parts[#parts + 1] = ("|cff%s%s|r"):format(Hex(color), className)
+    end
+    return table.concat(parts, " ")
+end
+local function UpdateInfo(slot)
+    if not ns.db.showInfo then return end
+    local unit = slot.unit
+    local className, class = UnitClass(unit)
+    slot.info:SetText(InfoText(UnitLevel(unit), UnitClassification(unit), UnitCreatureType(unit), className, class,
+        UnitIsPlayer(unit)))
+end
+
+local function ShortNumber(n)
+    if n >= 1e6 then return ("%.1fm"):format(n / 1e6) end
+    if n >= 1e4 then return ("%dk"):format(math.floor(n / 1e3 + 0.5)) end
+    if n >= 1e3 then return ("%.1fk"):format(n / 1e3) end
+    return tostring(math.floor(n + 0.5))
+end
+local function UpdateHpText(slot)
+    if not ns.db.showInfo then return end
+    local unit = slot.unit
+    local cur, max
+    local real = _G.RealMobHealth
+    if real and real.GetUnitHealth then
+        local ok, c, m = pcall(real.GetUnitHealth, unit)
+        if ok and type(c) == "number" and type(m) == "number" then cur, max = c, m end
+    end
+    if not cur then cur, max = UnitHealth(unit), UnitHealthMax(unit) end
+    if not (cur and max and max > 0) then
+        slot.hp:SetText("")
+    elseif max > 100 then
+        slot.hp:SetText(ShortNumber(cur))
+    else
+        slot.hp:SetFormattedText("%d%%", math.floor(cur / max * 100 + 0.5))
+    end
+end
+
 -- 12.x had the game work out these from the secret health percent with
 -- curves; 1.14.2 reads it, so it's plain math. The glow shows under the Low
 -- health setting. By health: the yellow layer goes from clear at full health
@@ -801,6 +895,7 @@ do
             slot.lowHealth:SetAlpha(0)
         end
         UpdateGradient(slot)
+        UpdateHpText(slot)
     end
 end
 
@@ -857,6 +952,7 @@ local function UpdateClassification(slot)
     local classification = UnitClassification(slot.unit)
     if issecretvalue(classification) then classification = nil end
     ShowClassification(slot, classification)
+    UpdateInfo(slot)
 end
 
 -- Blizzard's difficulty color for the level (UnitLevel isn't secret; a
@@ -884,6 +980,7 @@ local function ShowLevel(slot, level)
 end
 
 local function UpdateLevel(slot)
+    UpdateInfo(slot)
     ShowLevel(slot, ns.db.showLevel and UnitLevel(slot.unit) or nil)
 end
 
@@ -957,8 +1054,12 @@ local function StartCast(slot, isChannel, text, texture, startTime, endTime, not
         bar:SetStatusBarColor(CAST_COLOR[1], CAST_COLOR[2], CAST_COLOR[3], 1)
     end
     bar:SetReverseFill(isChannel)
-    bar:SetMinMaxValues(startTime, endTime)
-    bar:SetValue(GetTime() * 1000)
+    -- Seconds since the cast started, not the game's milliseconds since it
+    -- started: those are so big that a bar (single precision) rounds them to
+    -- steps of a tenth of a second or more, and the fill moved in jerks.
+    cast.startMs, cast.endMs = startTime, endTime
+    bar:SetMinMaxValues(0, math.max(0.001, (endTime - startTime) / 1000))
+    bar:SetValue(GetTime() - startTime / 1000)
     local fill = bar:GetStatusBarTexture()
     cast.grayFill:SetAllPoints(fill)
     cast.spark:ClearAllPoints()
@@ -1040,9 +1141,11 @@ castTicker:SetScript("OnUpdate", function()
         local cast = slot.cast
         if cast.repeatMs and ms >= cast.endMs then
             cast.endMs = ms + cast.repeatMs
-            cast.bar:SetMinMaxValues(ms, cast.endMs)
+            cast.startMs = ms
+            cast.bar:SetMinMaxValues(0, cast.repeatMs / 1000)
         end
-        cast.bar:SetValue(ms)
+        cast.bar:SetValue((ms - (cast.startMs or ms)) / 1000)
+        if cast.endMs then cast.timer:SetFormattedText("%.1f", math.max(0, (cast.endMs - ms) / 1000)) end
         cast.glow:SetAlpha(glow)
     end
     if not any then castTicker:Hide() end
@@ -1155,4 +1258,5 @@ ns.UpdateEnemyTarget, ns.casting, ns.HideCast, ns.StartCast = UpdateEnemyTarget,
 ns.Present, ns.UpdateCast, ns.ShowInterrupted, ns.UpdateLook = Present, UpdateCast, ShowInterrupted, UpdateLook
 ns.UpdatePower, ns.UpdateFade = UpdatePower, UpdateFade
 ns.SetArt, ns.NewGradient, ns.ShowGradient, ns.UpdateGradient = SetArt, NewGradient, ShowGradient, UpdateGradient
+ns.InfoText, ns.ShortNumber = InfoText, ShortNumber
 ns.ShowLevel, ns.UpdateLevel, ns.UpdateRole, ns.ShowWarning = ShowLevel, UpdateLevel, UpdateRole, ShowWarning

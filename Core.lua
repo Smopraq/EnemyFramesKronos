@@ -104,7 +104,7 @@ local defaults = {
     giantPlates = false, showIdle = false, groupCombatOnly = false, instancesOnly = false, showDebuffs = true,
     showDispellable = true, aggroStyle = "SOFT", aggroOn = "YOU", aggroSize = 3,
     markerPosition = "NAME", markerSize = 14, showCC = true, ccBreakableOnly = true, debuffsFrom = "MINE",
-    showCasts = true, castPosition = "BELOW", castHeight = 14, castText = true, castIcon = true, castFlash = true,
+    showCasts = true, castPosition = "TOP", castHeight = 12, castText = true, castIcon = true, castFlash = true,
     castOnlyInterruptible = false, castersFirst = false, castersOwnList = false, castersPlace = "NEXT",
     showCount = true, rowGrowth = "DOWN", columnGrowth = "RIGHT",
     spacing = 2, showTargetOf = true, healthText = "NONE", lowHealthGlow = true, lowHealth = 0.2, showFocus = true,
@@ -114,7 +114,7 @@ local defaults = {
     showTimer = true, timerSize = 1, showSwipe = true,
     barTexture = "RAID", barColor = "REACTION", backgroundAlpha = 1, font = "FRIZ", textSize = TEXT_SIZE,
     textOutline = "NONE", showTitle = true, lockPosition = false, maxDebuffs = MAX_DEBUFFS, iconSize = 1,
-    showLevel = false, questColor = false, threatWarning = false,
+    showLevel = false, showInfo = true, questColor = false, threatWarning = false,
 }
 for key, color in pairs(COLORS) do defaults[key] = color end
 ns.db = defaults -- EnemyFramesKronosDB once it's loaded

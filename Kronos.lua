@@ -21,6 +21,7 @@ local function UpdateSize()
         PlaceName(slot)
         PlaceCastBar(slot)
     end
+    if ns.testing and ns.ShowSamples then ns.ShowSamples() end
     Layout()
 end
 
@@ -34,4 +35,5 @@ end
 local function Nothing() end
 
 ns.UpdateSize, ns.OnAggroChanged = UpdateSize, OnAggroChanged
-ns.EndTest, ns.RetryDebuffLook, ns.RegisterSettings = Nothing, Nothing, Nothing
+ns.EndTest = ns.EndTest or Nothing -- (Test.lua's, when it loaded)
+ns.RetryDebuffLook, ns.RegisterSettings = Nothing, Nothing
