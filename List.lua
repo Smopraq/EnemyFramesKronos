@@ -114,6 +114,9 @@ end
 -- target style the cast bar under them), so the next column starts after it.
 local function IconRoom()
     local room, size = 0, IconSize()
+    -- (No icons until Phase 4 ports them: no room kept for them, or the list
+    -- can't be dragged to the screen's right edge.)
+    if not ns.aurasPorted then return 0 end
     if ns.db.showDebuffs then room = room + ICON_GAP + ns.db.maxDebuffs * (size + 1) end
     if ns.db.showDispellable then room = room + ICON_GAP + MAX_DISPEL * (size + 1) end
     if ns.db.style == "TOT" and ns.db.showCasts and ns.db.castPosition ~= "BELOW" then
@@ -152,7 +155,7 @@ end
 -- the Casters list goes next to the main one (where the main one would be
 -- when it's empty), or on its own spot.
 local function Layout()
-    local left = ns.db.showCC and ns.db.ccBreakableOnly and IconSize() + ICON_GAP or 0
+    local left = ns.aurasPorted and ns.db.showCC and ns.db.ccBreakableOnly and IconSize() + ICON_GAP or 0
     local frameWidth, frameHeight = FrameSize()
     if ns.db.style ~= "TOT" then frameHeight = math.max(frameHeight, IconSize()) end -- (icons bigger than the bar)
     local width, height = left + frameWidth + IconRoom() + ns.db.spacing, frameHeight + CastRoom() + ns.db.spacing
