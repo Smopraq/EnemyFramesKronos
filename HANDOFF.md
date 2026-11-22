@@ -1,0 +1,36 @@
+# EnemyFramesKronos handoff (2026-11-22)
+
+Port of Enemy Frames 1.4.0 (retail 12.x, "Midnight" secret-value API) to the
+1.14.2 Classic Era client on a 1.12.1 server (Kronos, through HermesProxy).
+Original, untouched: `..\EnemyFrames` (keep it disabled in game).
+Plan doc: https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
+
+## State (tag rollback/2026-11-22-12)
+- Loads with no errors in game (L verified via BugSack). Bars per nameplate
+  enemy in combat or targeted; health, elite icon, raid marker, enemy's
+  target (crossed swords icon when it's you), soft glows: blue target, gold
+  focus, white mouseover, red aggro (style SOFT).
+- Casts: 1.14.2 gives cast info only for the player. Enemy casts come from
+  embedded LibClassicCasterino (libs\, copied from Kui_Nameplates\lib; no
+  license file there, unverified). Bar counts seconds from cast start (game
+  ms overflowed single precision -> choppy). Countdown right, outlined text.
+- Two-line bar: name/target on top; level (difficulty color, +elite),
+  creature type, class (class color), health (MobHealth3's RealMobHealth
+  bridge, else percent) below. Bar width must stay 150 (L's rule).
+- `/efk test`: sample frames with looping casts (Test.lua, no auras yet).
+- Not done: Phase 4 auras (debuff grid with durations, crowd control bars:
+  plan = LibClassicDurations from Kui_Nameplates\lib), Phase 5 settings
+  panel (smaller is fine), WhatsNew.
+
+## Key facts
+- Probe results: WTF\Account\JOOPSTRA\SavedVariables\EFProbe.lua. Only 3 of
+  the original's 26 atlases exist in 1.14.2; the original has NO media folder,
+  its look is retail atlases -> parity means recreating textures as our own
+  TGAs (see media\glow_*.tga and the generator approach: 32-bit TGA, white +
+  alpha, tinted with SetVertexColor).
+- New texture files need a full client restart, not /reload.
+- L wants "amazing, not good": premium visuals, no hard boxes. Reference:
+  retail Enemy Frames screenshot (full-height textured cast fills with big
+  icons, debuff grid with big yellow outlined durations).
+- Verify: luajit syntax check + stubbed harnesses (scratchpad, not durable:
+  rebuild if needed). Commit + tag rollback/<date>-<n> after each change.
