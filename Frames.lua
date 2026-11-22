@@ -198,7 +198,14 @@ local function PlaceName(slot)
         targetName:SetWidth(TOT.castWidth)
         targetName:SetJustifyH("LEFT")
     else
+        -- Only the room its text needs, up to its share of the bar: the
+        -- enemy's own name gets the rest. (12.x always kept the whole share,
+        -- which cut names short next to a short target's.)
         local targetWidth = math.floor((ns.db.barWidth - 8) * TARGET_SHARE)
+        targetName:SetWidth(0) -- (unconstrained, so it measures the whole name, not a cut one)
+        local measure = targetName.GetUnboundedStringWidth or targetName.GetStringWidth
+        local needed = math.ceil(measure(targetName) or 0) + 2
+        if needed > 2 then targetWidth = math.min(targetWidth, needed) end
         targetName:SetPoint("RIGHT", slot.cell, "RIGHT", right, 0)
         targetName:SetWidth(targetWidth)
         targetName:SetJustifyH("RIGHT")
@@ -877,8 +884,11 @@ local function ShowTargetOf(slot, name, class, isPlayer)
         local color = isPlayer and not issecretvalue(class) and RAID_CLASS_COLORS[class] or HIGHLIGHT_FONT_COLOR
         text:SetTextColor(color.r, color.g, color.b)
     end
-    if text:IsShown() ~= shown then
-        text:SetShown(shown)
+    -- A new name changes the room it takes (PlaceName), not only showing it.
+    local changed = text:IsShown() ~= shown or (shown and text:GetText() ~= slot.placedTargetName)
+    text:SetShown(shown)
+    if changed then
+        slot.placedTargetName = shown and text:GetText() or nil
         PlaceName(slot)
     end
 end
