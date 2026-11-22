@@ -104,7 +104,7 @@ local defaults = {
     giantPlates = false, showIdle = false, groupCombatOnly = false, instancesOnly = false, showDebuffs = true,
     showDispellable = true, aggroStyle = "SOFT", aggroOn = "YOU", aggroSize = 3,
     markerPosition = "NAME", markerSize = 14, showCC = true, ccBreakableOnly = true, debuffsFrom = "MINE",
-    showCasts = true, castPosition = "TOP", castHeight = 12, castText = true, castIcon = true, castFlash = true,
+    showCasts = true, castPosition = "BELOW", castHeight = 14, castText = true, castIcon = true, castFlash = true,
     castOnlyInterruptible = false, castersFirst = false, castersOwnList = false, castersPlace = "NEXT",
     showCount = true, rowGrowth = "DOWN", columnGrowth = "RIGHT",
     spacing = 2, showTargetOf = true, healthText = "NONE", lowHealthGlow = true, lowHealth = 0.2, showFocus = true,

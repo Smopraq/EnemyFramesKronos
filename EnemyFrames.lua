@@ -95,6 +95,10 @@ local function OnEvent(_, event, unit)
         -- Soft glow became the default after the first test builds, which
         -- saved Border: once, it's switched (there's no settings page yet).
         if not saved.softGlowDefault then saved.aggroStyle, saved.softGlowDefault = "SOFT", true end
+        -- Casts moved under the bar (over it they hid the name and health).
+        if not saved.castBelowDefault then
+            saved.castPosition, saved.castHeight, saved.castBelowDefault = "BELOW", 14, true
+        end
         -- Not in this port (see the top of this file).
         saved.style, saved.giantPlates, saved.threatWarning = "BARS", false, false
         db = saved

@@ -134,7 +134,7 @@ local function NewAggro(cell, top, name)
     SetHighlightArt(parts.glow, AGGRO_COORDS)
     -- The Soft glow style (this port's default): the target glow's look in
     -- the highlight color, close around the bar.
-    parts.soft = NewGlow(aggro, cell, 1, 0, 0, 1, 6, true)
+    parts.soft = NewGlow(aggro, cell, 1, 0, 0, 0.7, 8, true)
     parts.glow:SetAllPoints(cell)
     parts.stripe = aggro:CreateTexture(nil, "ARTWORK")
     parts.stripe:SetPoint("TOPLEFT")
@@ -280,7 +280,7 @@ local function NewCastBar(slot)
     local spark = bar:CreateTexture(nil, "OVERLAY")
     spark:SetTexture(CAST_SPARK)
     spark:SetBlendMode("ADD")
-    local text = bar:CreateFontString(nil, "OVERLAY", "SystemFont_NamePlateCastBar")
+    local text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- (sized in ApplyStyle)
     text:SetPoint("LEFT", 2, 0)
     text:SetPoint("RIGHT", -2, 0)
     text:SetJustifyH("LEFT")
@@ -412,7 +412,7 @@ local function NewCell()
     -- frame's thin white border (an atlas 1.14.2 lacks); here they're soft
     -- glows outside the bar: light blue for your target, gold for your focus,
     -- a faint white for the mouseover.
-    -- Wider than the red aggro glow (6) and under it: with both, red hugs
+    -- Wider than the red aggro glow (8) and under it: with both, red hugs
     -- the bar and the blue shows as a halo outside it.
     local selection = NewGlow(aggro, cell, 0.3, 0.7, 1, 1, 10)
     local focus = NewGlow(aggro, cell, FOCUS_COLOR.r, FOCUS_COLOR.g, FOCUS_COLOR.b, 0.9, 10)
@@ -532,6 +532,7 @@ local function ApplyStyle(slot)
     ApplyFont(slot.targetName, GameFontHighlightSmall, true)
     ApplyFont(slot.level, GameFontHighlightSmall, true)
     ApplyFont(slot.healthText, GameFontDisable)
+    ApplyFont(slot.cast.text, GameFontHighlightSmall, true)
 end
 
 ---------------------------------------------------------------------------
@@ -659,7 +660,7 @@ local function StyleParts(parts, glows, r, g, b)
     parts.glow:SetVertexColor(r, g, b)
     if parts.soft then
         parts.soft:SetShown(bars and style == "SOFT")
-        parts.soft:SetGlowColor(r, g, b, 1)
+        parts.soft:SetGlowColor(r, g, b, 0.7) -- (softer than the target's: no hard edge)
     end
     parts.stripe:SetShown(bars and style == "STRIPE")
     parts.stripe:SetColorTexture(r, g, b)
@@ -926,7 +927,7 @@ local function StartCast(slot, isChannel, text, texture, startTime, endTime, not
         cast.background:SetColorTexture(CHANNEL_COLOR[1], CHANNEL_COLOR[2], CHANNEL_COLOR[3], 1)
         bar:SetStatusBarColor(0, 0, 0, 0.7)
     else
-        cast.background:SetColorTexture(0, 0, 0, 0.5)
+        cast.background:SetColorTexture(0.05, 0.05, 0.05, 0.85)
         bar:SetStatusBarColor(CAST_COLOR[1], CAST_COLOR[2], CAST_COLOR[3], 1)
     end
     bar:SetReverseFill(isChannel)
@@ -983,7 +984,7 @@ local function ShowInterrupted(slot)
     local cast = slot.cast
     local bar = cast.bar
     casting[slot] = nil
-    cast.background:SetColorTexture(0, 0, 0, 0.5)
+    cast.background:SetColorTexture(0.05, 0.05, 0.05, 0.85)
     bar:SetStatusBarColor(FAILED_COLOR[1], FAILED_COLOR[2], FAILED_COLOR[3], 1)
     bar:SetReverseFill(false)
     bar:SetMinMaxValues(0, 1)
