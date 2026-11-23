@@ -37,8 +37,10 @@ local LEVELS = 4 -- quarters inside quarters: a 16 by 16 grid of the screen
 local function ScreenKey(unit)
     local plate = C_NamePlate.GetNamePlateForUnit(unit)
     if not plate then return math.huge end
-    local x, y = plate:GetCenter()
-    if not (x and y) then return math.huge end
+    -- 1.14.2 forbids measuring nameplates ("Can't measure restricted
+    -- regions"): then no screen order, the joining order stays.
+    local ok, x, y = pcall(plate.GetCenter, plate)
+    if not (ok and x and y) then return math.huge end
     local scale = plate:GetEffectiveScale() / UIParent:GetEffectiveScale()
     local width, height = UIParent:GetWidth(), UIParent:GetHeight()
     local fx = math.max(0, math.min(0.9999, x * scale / width))
@@ -63,7 +65,10 @@ local function RankByScreen()
             units[#units + 1] = { i = i, key = ScreenKey(unit) }
         end
     end
-    table.sort(units, function(a, b) return a.key < b.key end)
+    table.sort(units, function(a, b)
+        if a.key ~= b.key then return a.key < b.key end
+        return a.i < b.i
+    end)
     for i = 1, MAX do header:SetAttribute("rank" .. i, nil) end
     for rank, entry in ipairs(units) do header:SetAttribute("rank" .. entry.i, rank) end
     header:SetAttribute("nextrank", 100)
