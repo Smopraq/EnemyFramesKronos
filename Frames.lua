@@ -114,12 +114,96 @@ local function HideTooltip()
     GameTooltip:FadeOut()
 end
 
+-- Bars fade in and out with the client's own animations (no per-frame Lua).
+local FADE_IN, FADE_OUT = 0.2, 0.25
+local fading = {} -- cells fading out
+
 -- A hidden frame goes far off screen too, so a click area pinned to it can't
--- catch clicks where it was.
-local function Park(cell)
+-- catch clicks where it was. The grid waits for the last fade before it hides.
+local function Gone(cell)
+    fading[cell] = nil
     cell:Hide()
     cell:ClearAllPoints()
     cell:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", -10 * GIANT, -10 * GIANT)
+end
+
+local function Faded(cell)
+    Gone(cell)
+    if not next(fading) and not ns.gridKeep then grid:Hide() end
+end
+
+function ns.Fading() return next(fading) ~= nil end
+
+local function Fade(region, duration)
+    local group = region:CreateAnimationGroup()
+    group.alpha = group:CreateAnimation("Alpha")
+    group.alpha:SetDuration(duration)
+    group.alpha:SetSmoothing("IN_OUT")
+    return group
+end
+
+local function Ignores(region)
+    return region.IsIgnoringParentAlpha and region:IsIgnoringParentAlpha()
+end
+
+-- The bar and its parts that ignore its alpha (the readable text, the black
+-- backing, the glows), which fade along on their own. Found once per style.
+local function Roots(cell)
+    if cell.roots then return cell.roots end
+    local roots = { cell }
+    local function Scan(frame)
+        for _, region in ipairs({ frame:GetRegions() }) do
+            if Ignores(region) then roots[#roots + 1] = region end
+        end
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if Ignores(child) then roots[#roots + 1] = child end
+            Scan(child)
+        end
+    end
+    Scan(cell)
+    for _, root in ipairs(roots) do
+        if not root.fadeIn then root.fadeIn, root.fadeOut = Fade(root, FADE_IN), Fade(root, FADE_OUT) end
+    end
+    cell.fadeOut:SetScript("OnFinished", function() Faded(cell) end)
+    cell.roots = roots
+    return roots
+end
+
+-- A shown bar fades out where it is, then goes; now: at once (no fade).
+local function Park(cell, now)
+    if now or not cell:IsShown() then
+        for _, root in ipairs(cell.roots or {}) do root.fadeIn:Stop() root.fadeOut:Stop() end
+        return Gone(cell)
+    end
+    local roots = Roots(cell)
+    if cell.fadeOut:IsPlaying() then return end
+    fading[cell] = true
+    for _, root in ipairs(roots) do
+        root.fadeIn:Stop()
+        root.fadeOut.alpha:SetFromAlpha(root:GetAlpha())
+        root.fadeOut.alpha:SetToAlpha(0)
+        root.fadeOut:Play()
+    end
+end
+
+-- Shows a placed bar: a new one fades in; one fading out fades back from
+-- about where it got to.
+local function Reveal(cell)
+    local roots, from = Roots(cell), 0
+    if cell.fadeOut:IsPlaying() then
+        from = 1 - cell.fadeOut.alpha:GetSmoothProgress()
+        fading[cell] = nil
+    elseif cell:IsShown() then
+        return
+    end
+    cell:Show()
+    for _, root in ipairs(roots) do
+        root.fadeOut:Stop()
+        local alpha = root:GetAlpha() -- (its own alpha: roster rows are dimmer)
+        root.fadeIn.alpha:SetFromAlpha(from * alpha)
+        root.fadeIn.alpha:SetToAlpha(alpha)
+        root.fadeIn:Play()
+    end
 end
 
 -- One set of parts per aggro style, on one frame whose alpha shows the mark.
@@ -436,7 +520,7 @@ end
 local function NewCell()
     local cell = NewFrame("Frame", grid)
     cell:SetSize(FrameSize())
-    Park(cell)
+    Park(cell, true)
 
     -- Everything shown is on the health bar: Blizzard's raid frames draw the
     -- bar at the frame's own level, which needs the protected SetUsingParentLevel.
@@ -583,6 +667,7 @@ end
 -- Then the look settings: background opacity and fonts.
 local function ApplyStyle(slot)
     local tot = ns.db.style == "TOT"
+    slot.cell.roots = nil -- (Frames.lua Roots: the parts may change)
     slot.cell:SetSize(FrameSize())
     slot.tot.frame:SetShown(tot)
     slot.backing:SetShown(not tot)
@@ -1292,7 +1377,7 @@ local function UpdateFade(slot)
     if slot.plateBar then slot.plateBar:SetAlpha(alpha) end
 end
 
-ns.Park, ns.PlaceName, ns.CastRoom, ns.PlaceCastBar = Park, PlaceName, CastRoom, PlaceCastBar
+ns.Park, ns.Reveal, ns.PlaceName, ns.CastRoom, ns.PlaceCastBar = Park, Reveal, PlaceName, CastRoom, PlaceCastBar
 ns.NewCell, ns.ApplyStyle, ns.slots, ns.byIndex, ns.StyleAggro = NewCell, ApplyStyle, slots, byIndex, StyleAggro
 ns.ShowAggro, ns.ShowHealthText, ns.UpdateHealth = ShowAggro, ShowHealthText, UpdateHealth
 ns.UpdateThreat, ns.ShowMarker, ns.UpdateMarker = UpdateThreat, ShowMarker, UpdateMarker

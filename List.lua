@@ -10,6 +10,7 @@ local IconSize, MAX_DISPEL, NewFrame, TitleShown = ns.IconSize, ns.MAX_DISPEL, n
 local SOUNDS, SOUND_GAP, TITLE, TOT, casterList = ns.SOUNDS, ns.SOUND_GAP, ns.TITLE, ns.TOT, ns.casterList
 local grid, holder, title = ns.grid, ns.holder, ns.title
 local CastRoom, HideCast, Park, Present, byIndex = ns.CastRoom, ns.HideCast, ns.Park, ns.Present, ns.byIndex
+local Reveal = ns.Reveal
 local casting, slots = ns.casting, ns.slots
 local UpdateSlot = ns.UpdateSlot
 if not NewFrame then return end -- (a file before this one didn't load)
@@ -158,7 +159,7 @@ local function PlaceList(list, frame, label, name, width, height, left, count)
             local point, relPoint, x, y = Spot(index, width, height)
             slot.cell:ClearAllPoints()
             slot.cell:SetPoint(point, frame, relPoint, x, y)
-            slot.cell:Show()
+            Reveal(slot.cell)
         end
     end
     label:ClearAllPoints()
@@ -205,7 +206,8 @@ local function Layout()
     end
     title:SetShown(TitleShown() and (#main > 0 or #casters == 0))
     casterList.title:SetShown(TitleShown())
-    grid:SetShown(#main + #casters > 0)
+    ns.gridKeep = #main + #casters > 0
+    if ns.gridKeep then grid:Show() elseif not ns.Fading() then grid:Hide() end -- (after the last fade: Frames.lua)
     if #main == 0 and #casters > 0 then grid:SetSize(1, 1) end -- (shown: the casters' bars are its children)
     local frame, corner = casterList.frame, GridCorner()
     frame:ClearAllPoints()
