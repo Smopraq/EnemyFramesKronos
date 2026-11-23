@@ -20,6 +20,7 @@ Auras.lua
 List.lua
 Test.lua
 Targeting.lua
+Roster.lua
 Kronos.lua
 Settings.lua
 EnemyFrames.lua

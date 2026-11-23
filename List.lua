@@ -39,7 +39,8 @@ end
 -- In a fight (or not, with Show enemies not in combat), or your target. Not
 -- if someone outside your group tagged it. None of these calls is secret.
 local function IsFighting(unit)
-    return Active() and UnitCanAttack("player", unit) and (ns.db.showIdle or UnitAffectingCombat(unit) or IsTarget(unit))
+    return Active() and UnitCanAttack("player", unit)
+        and (ns.db.showIdle or UnitAffectingCombat(unit) or IsTarget(unit) or (ns.InRoster and ns.InRoster(unit)))
         and not UnitIsTapDenied(unit)
         and not LeftOut(unit)
 end
@@ -181,6 +182,9 @@ local function Layout()
     if ns.testing or (ns.db.groupCombatOnly and not GroupInCombat()) then
         shown = ns.testing and samples or {}
         for _, slot in ipairs(listed) do Park(slot.cell) end
+        if ns.ParkRoster then ns.ParkRoster() end
+    elseif ns.RosterList then
+        shown = ns.RosterList(listed) -- (battlegrounds: Roster.lua)
     end
     local main, casters, count = shown, {}, nil
     local clicking = ns.clicking and not ns.testing
@@ -337,6 +341,7 @@ do
     local sorter = CreateFrame("Frame")
     sorter:SetScript("OnUpdate", function()
         if not RC or ns.testing or #listed < 2 or InCombatLockdown() then return end
+        if ns.RosterActive and ns.RosterActive() then return end -- (the roster fixes the order)
         local now = GetTime()
         if now < nextSort then return end
         nextSort = now + SORT_EVERY

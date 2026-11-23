@@ -71,11 +71,21 @@ local function Setup()
     ns.clicking = true
 end
 
+-- A bar's enemy: a roster stand-in (Roster.lua) has a name and no unit.
+local function SlotName(slot)
+    return slot.rosterName or (slot.unit and UnitName(slot.unit))
+end
+
 local function Dim(slot, dimmed)
     if slot.dimmed == dimmed then return end
     slot.dimmed = dimmed
     local c = dimmed and 0.45 or 1
-    slot.name:SetTextColor(c, c, c)
+    local color = slot.nameColor -- (roster stand-ins: class color)
+    if color then
+        slot.name:SetTextColor(color[1] * c, color[2] * c, color[3] * c)
+    else
+        slot.name:SetTextColor(c, c, c)
+    end
     slot.info:SetAlpha(dimmed and 0.5 or 1)
 end
 
@@ -98,7 +108,7 @@ local function Arrange(list)
     for k = 1, #fixed do
         arranged[k] = false
         for i, slot in ipairs(left) do
-            if slot and UnitName(slot.unit) == fixed[k] then
+            if slot and SlotName(slot) == fixed[k] then
                 arranged[k], left[i] = slot, false
                 Dim(slot, false)
                 count = k
@@ -144,7 +154,7 @@ local function PlaceButtons(arranged, count, Spot, barWidth, barHeight, hiddenOu
     end
     for k, button in ipairs(buttons) do
         local slot = k <= count and arranged[k] or nil
-        local name = slot and UnitName(slot.unit) or nil
+        local name = slot and SlotName(slot) or nil
         if name then
             local point, relPoint, x, y = Spot(k)
             button:ClearAllPoints()
