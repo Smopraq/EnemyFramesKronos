@@ -259,6 +259,26 @@ local function UpdateClickNames()
     end
 end
 
+-- A bar whose click name isn't its enemy's (it joined in combat, when the
+-- name can't be set) gets a dimmed name and second line: a click won't
+-- reach that enemy until the fight ends.
+local function DimUnclickable()
+    if not header then return end
+    for _, slot in ipairs(byIndex) do
+        local button = slot.button
+        if button then
+            local name = UnitExists(slot.unit) and UnitName(slot.unit) or nil
+            local clickable = name == nil or button.clickName == name
+            if slot.dimmed ~= not clickable then
+                slot.dimmed = not clickable
+                local c = clickable and 1 or 0.45
+                slot.name:SetTextColor(c, c, c)
+                slot.info:SetAlpha(clickable and 1 or 0.5)
+            end
+        end
+    end
+end
+
 local function ShownCount()
     return header and header:GetAttribute("count") or 0
 end
@@ -277,6 +297,7 @@ events:SetScript("OnEvent", function(_, event)
         if header then ns.Layout() end
     end
     UpdateClickNames()
+    DimUnclickable()
     if event == "PLAYER_REGEN_ENABLED" then
         RankByScreen()
         ns.Layout() -- (settings changed in combat, and the spot)
@@ -358,4 +379,4 @@ function OpenMarkers(anchor, unit)
 end
 
 ns.PlaceButtons, ns.RankByScreen, ns.ShownCount, ns.ButtonShown = PlaceButtons, RankByScreen, ShownCount, ButtonShown
-ns.SetupClicking, ns.UpdateClickNames = Setup, UpdateClickNames
+ns.SetupClicking, ns.UpdateClickNames, ns.DimUnclickable = Setup, UpdateClickNames, DimUnclickable
