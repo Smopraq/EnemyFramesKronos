@@ -1,20 +1,20 @@
--- Click a bar to target its enemy, also in combat; right-click it for a
--- raid marker.
+-- Click a bar to target by its enemy's name (the closest enemy with that
+-- name); right-click it for a raid marker.
 --
 -- Only the game's secure code may target, and in combat only it may move,
 -- show or hide the buttons that do it; addon code can't tell it anything
--- then. So each nameplate unit (nameplate1-40) gets a secure button that
--- targets that unit, and a secure snippet on their header places them: it
--- sees which nameplate units exist and can be attacked (the game's unit
--- watch, checked every 0.2 s; macro conditions like [@nameplate1] don't
--- know nameplate units in 1.14.2) and puts those buttons in a grid. Each
--- enemy's bar is a child of its button, so the bars follow, and a click
--- always lands on the enemy the bar shows.
+-- then. So each nameplate unit (nameplate1-40) gets a secure button, and a
+-- secure snippet on their header places them: it sees which nameplate units
+-- exist and can be attacked (the game's unit watch, checked every 0.2 s;
+-- macro conditions like [@nameplate1] don't know nameplate units in 1.14.2)
+-- and puts those buttons in a grid. Each enemy's bar is a child of its
+-- button, so the bars follow. The 1.14.2 client refuses to target through a
+-- nameplate unit (L tested /target nameplate1: nothing), so a click runs
+-- /targetexact <name>, set out of combat only.
 --
--- Order: out of combat the addon ranks the enemies by where their nameplates
--- are on screen (top-left first, then top-right, bottom-left, bottom-right,
--- and again inside each quarter) and hands the ranks to the header. In
--- combat the order stays; an enemy that joins goes to the end.
+-- Order: the order enemies joined (1.14.2 forbids measuring nameplates, so
+-- the screen order below finds nothing to sort by). In combat the order
+-- stays; an enemy that joins goes to the end.
 --
 -- Sections: Screen order, The buttons, Placing, Raid markers.
 
@@ -149,8 +149,11 @@ local function Setup()
         local unit = "nameplate" .. i
         local button = CreateFrame("Button", "EnemyFramesKronosClick" .. i, header,
             "SecureUnitButtonTemplate, SecureHandlerStateTemplate")
-        button:SetAttribute("unit", unit)
-        button:SetAttribute("type1", "target")
+        button:SetAttribute("unit", unit) -- (for the unit watch and the tooltip)
+        -- The 1.14.2 client won't target through a nameplate unit (not even
+        -- /target nameplate1), so a click targets by name: the closest enemy
+        -- with that name (UpdateClickNames, out of combat only).
+        button:SetAttribute("type1", "macro")
         button:RegisterForClicks("AnyUp")
         button:SetSize(ns.db.barWidth, ns.db.barHeight)
         button:Hide()
@@ -242,6 +245,20 @@ local function PlaceButtons(width, height, titleRoom, iconRoom, frameWidth, fram
     header:SetAttribute("relayout", GetTime())
 end
 
+-- Out of combat: each button's /targetexact gets its enemy's current name.
+-- In combat the names stay as they were (the game forbids changing them).
+local function UpdateClickNames()
+    if not header or InCombatLockdown() then return end
+    for _, slot in ipairs(byIndex) do
+        local button = slot.button
+        local name = UnitExists(slot.unit) and UnitName(slot.unit) or nil
+        if button and button.clickName ~= name then
+            button.clickName = name
+            button:SetAttribute("macrotext", name and ("/targetexact " .. name) or nil)
+        end
+    end
+end
+
 local function ShownCount()
     return header and header:GetAttribute("count") or 0
 end
@@ -259,6 +276,7 @@ events:SetScript("OnEvent", function(_, event)
         Setup()
         if header then ns.Layout() end
     end
+    UpdateClickNames()
     if event == "PLAYER_REGEN_ENABLED" then
         RankByScreen()
         ns.Layout() -- (settings changed in combat, and the spot)
@@ -340,4 +358,4 @@ function OpenMarkers(anchor, unit)
 end
 
 ns.PlaceButtons, ns.RankByScreen, ns.ShownCount, ns.ButtonShown = PlaceButtons, RankByScreen, ShownCount, ButtonShown
-ns.SetupClicking = Setup
+ns.SetupClicking, ns.UpdateClickNames = Setup, UpdateClickNames

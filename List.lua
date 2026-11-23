@@ -272,6 +272,7 @@ local function Refresh(gone)
         end
         ns.lastRanked = #kept
         if changed then ns.RankByScreen() end
+        ns.UpdateClickNames()
     end
     Layout()
     UpdateHover()
