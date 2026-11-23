@@ -140,7 +140,7 @@ end
 -- Out of combat only (it makes secure frames). Each bar moves into its
 -- button for good.
 local function Setup()
-    if header or InCombatLockdown() or not ns.db.clickTarget then return end
+    if header or InCombatLockdown() then return end
     header = CreateFrame("Frame", "EnemyFramesKronosClicks", UIParent, "SecureHandlerAttributeTemplate")
     header:SetFrameStrata(ns.STRATA)
     header:SetSize(ns.db.barWidth, ns.TITLE)

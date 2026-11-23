@@ -120,6 +120,7 @@ local function OnEvent(_, event, unit)
         end
         -- Not in this port (see the top of this file).
         saved.style, saved.giantPlates, saved.threatWarning = "BARS", false, false
+        saved.clickTarget = nil -- (an on/off switch that was removed)
         db = saved
         ns.db = db
         if saved.position then PlaceGrid(saved.position) end

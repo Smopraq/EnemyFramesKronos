@@ -115,7 +115,6 @@ local defaults = {
     barTexture = "RAID", barColor = "REACTION", backgroundAlpha = 1, font = "FRIZ", textSize = TEXT_SIZE,
     textOutline = "OUTLINE", showTitle = true, lockPosition = false, maxDebuffs = MAX_DEBUFFS, iconSize = 1,
     showLevel = false, showInfo = true, questColor = false, threatWarning = false,
-    clickTarget = true, -- Targeting.lua (/efk clicks)
 }
 for key, color in pairs(COLORS) do defaults[key] = color end
 ns.db = defaults -- EnemyFramesKronosDB once it's loaded

@@ -246,14 +246,10 @@ SlashCmdList.ENEMYFRAMESKRONOS = function(msg)
         ToggleTest(true)
     elseif msg == "auras" and ns.PrintAuras then
         ns.PrintAuras()
-    elseif msg == "clicks" then
-        ns.db.clickTarget = not ns.db.clickTarget
-        print("|cffff5e00Enemy Frames|r: click to target " .. (ns.db.clickTarget and "on" or "off") .. " after a /reload.")
     elseif (msg == "" or msg == "config" or msg == "options") and ns.ToggleSettings then
         ns.ToggleSettings()
     else
         print("|cffff5e00Enemy Frames|r: /efk - the settings window, open or closed")
-        print("|cffff5e00Enemy Frames|r: /efk clicks - click to target on or off (after a /reload)")
         print("|cffff5e00Enemy Frames|r: /efk test - sample frames with casts and debuffs, on or off")
         print("|cffff5e00Enemy Frames|r: /efk test still - the same, standing still and not casting")
         print("|cffff5e00Enemy Frames|r: /efk auras - your target's auras as the game gives them (to check timers)")
