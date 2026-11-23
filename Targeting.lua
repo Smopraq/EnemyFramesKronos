@@ -5,8 +5,9 @@
 -- show or hide the buttons that do it; addon code can't tell it anything
 -- then. So each nameplate unit (nameplate1-40) gets a secure button that
 -- targets that unit, and a secure snippet on their header places them: it
--- sees which nameplate units exist and can be attacked (macro conditions,
--- checked by the game every 0.2 s) and puts those buttons in a grid. Each
+-- sees which nameplate units exist and can be attacked (the game's unit
+-- watch, checked every 0.2 s; macro conditions like [@nameplate1] don't
+-- know nameplate units in 1.14.2) and puts those buttons in a grid. Each
 -- enemy's bar is a child of its button, so the bars follow, and a click
 -- always lands on the enemy the bar shows.
 --
@@ -80,26 +81,24 @@ end
 ---------------------------------------------------------------------------
 
 -- Runs in the game's secure environment whenever a nameplate unit appears
--- or goes ("p1".."p40", set by the game's attribute drivers) or the addon
--- asks for it ("relayout", out of combat). It ranks a new enemy last, then
--- places the shown buttons in rank order, in columns of rows.
+-- or goes ("tick", from a button's unit watch) or the addon asks for it
+-- ("relayout", out of combat). It ranks a new enemy last, then places the
+-- shown buttons in rank order, in columns of rows.
 local PLACE = [[
-    local index = strmatch(name, "^p(%d+)$")
-    if not index and name ~= "relayout" then return end
-    if index then
-        if value == 1 then
-            if not self:GetAttribute("rank" .. index) then
-                local nextRank = (self:GetAttribute("nextrank") or 100) + 1
-                self:SetAttribute("nextrank", nextRank)
-                self:SetAttribute("rank" .. index, nextRank)
-            end
-        else
-            self:SetAttribute("rank" .. index, nil)
-        end
-    end
+    if name ~= "tick" and name ~= "relayout" then return end
     local order, count = newtable(), 0
     for i = 1, 40 do
-        if self:GetAttribute("p" .. i) == 1 then
+        local unit = "nameplate" .. i
+        local on = self:GetFrameRef("b" .. i):GetAttribute("state-unitexists") and PlayerCanAttack(unit)
+            and not UnitIsDead(unit)
+        if on and not self:GetAttribute("rank" .. i) then
+            local nextRank = (self:GetAttribute("nextrank") or 100) + 1
+            self:SetAttribute("nextrank", nextRank)
+            self:SetAttribute("rank" .. i, nextRank)
+        elseif not on then
+            self:SetAttribute("rank" .. i, nil)
+        end
+        if on then
             local rank = self:GetAttribute("rank" .. i) or 1000
             local at = count + 1
             while at > 1 and (self:GetAttribute("rank" .. order[at - 1]) or 1000) > rank do
@@ -148,7 +147,8 @@ local function Setup()
     header:SetPoint("CENTER")
     for i = 1, MAX do
         local unit = "nameplate" .. i
-        local button = CreateFrame("Button", "EnemyFramesKronosClick" .. i, header, "SecureUnitButtonTemplate")
+        local button = CreateFrame("Button", "EnemyFramesKronosClick" .. i, header,
+            "SecureUnitButtonTemplate, SecureHandlerStateTemplate")
         button:SetAttribute("unit", unit)
         button:SetAttribute("type1", "target")
         button:RegisterForClicks("AnyUp")
@@ -174,8 +174,15 @@ local function Setup()
         slot.button = button
     end
     header:SetAttribute("_onattributechanged", PLACE)
+    -- The game's unit watch sets "state-unitexists" on a button when its
+    -- unit comes or goes; the button then tells the header to place again.
     for i = 1, MAX do
-        RegisterAttributeDriver(header, "p" .. i, ("[@nameplate%d,harm,nodead] 1; 0"):format(i))
+        local button = byIndex[i].button
+        button:SetAttribute("_onstate-unitexists", [[
+            local header = self:GetParent()
+            header:SetAttribute("tick", (header:GetAttribute("tick") or 0) + 1)
+        ]])
+        RegisterUnitWatch(button, true)
     end
     -- The title's count follows what the header shows (only a new count:
     -- Layout asks the header to place again, which sets the count again).
