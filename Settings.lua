@@ -492,10 +492,8 @@ local function Both(a, b) return function() return a() and b() end end
 local PAGES = {
     { "General", {
         { "header", "When it shows" },
-        { "check", { key = "showIdle", label = "Enemies not in combat", apply = ApplyListed,
-            tip = "Also lists enemies around you that aren't fighting yet, faded. Your target is listed either way." } },
         { "check", { key = "groupCombatOnly", label = "Only while my group fights", apply = ApplyListed,
-            tip = "Shows the frames only while you or someone in your group is in combat." } },
+            tip = "Shows the frames only while you or someone in your group is in combat. Every enemy nameplate gets a bar (idle ones faded), so a click always has a bar to hit." } },
         { "check", { key = "instancesOnly", label = "Only in dungeons and raids", apply = ApplyListed,
             tip = "No frames outside dungeons and raids. The test samples still work." } },
     }, {

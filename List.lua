@@ -39,6 +39,12 @@ end
 -- In a fight (or not, with Show enemies not in combat), or your target. Not
 -- if someone outside your group tagged it. None of these calls is secret.
 local function IsFighting(unit)
+    -- With click to target, every enemy nameplate the game's secure code can
+    -- see: its buttons decide what shows in combat (Targeting.lua). Idle ones
+    -- are faded.
+    if ns.clicking then
+        return Active() and UnitCanAttack("player", unit) and not UnitIsDead(unit)
+    end
     return Active() and UnitCanAttack("player", unit) and (ns.db.showIdle or UnitAffectingCombat(unit) or IsTarget(unit))
         and not UnitIsTapDenied(unit)
         and not LeftOut(unit)
@@ -138,13 +144,17 @@ local function PlaceList(list, frame, label, name, width, height, left)
         local column, row = math.floor((index - 1) / rows), (index - 1) % rows
         if up then row = rowsShown - 1 - row end
         if ns.db.columnGrowth == "LEFT" then column = columns - 1 - column end
-        slot.cell:ClearAllPoints()
-        slot.cell:SetPoint("TOPLEFT", frame, "TOPLEFT", column * width, -(up and 0 or titleRoom) - row * height)
+        if not slot.cell.pinned then -- (a pinned bar follows its click button)
+            slot.cell:ClearAllPoints()
+            slot.cell:SetPoint("TOPLEFT", frame, "TOPLEFT", column * width, -(up and 0 or titleRoom) - row * height)
+        end
         slot.cell:Show()
     end
     label:ClearAllPoints()
     label:SetPoint(GridCorner(), ns.db.columnGrowth == "LEFT" and -IconRoom() or 0, 0)
-    label:SetText(ns.db.showCount and count > 0 and ("%s (%d)"):format(name, count) or name)
+    local shownCount = count
+    if ns.clicking and list[1] and list[1].cell.pinned then shownCount = ns.ShownCount() end
+    label:SetText(ns.db.showCount and shownCount > 0 and ("%s (%d)"):format(name, shownCount) or name)
     if count > 0 then
         frame:SetSize(columns * width - ns.db.spacing - left, titleRoom + rowsShown * height - ns.db.spacing)
     end
@@ -164,8 +174,15 @@ local function Layout()
         shown = ns.testing and samples or {}
         for _, slot in ipairs(listed) do Park(slot.cell) end
     end
+    if ns.clicking then
+        -- The click buttons: placed by the game's secure code from these measures.
+        local _, barHeight = FrameSize()
+        local hidden = ns.testing or (ns.db.groupCombatOnly and not GroupInCombat())
+        ns.PlaceButtons(width, height, TitleShown() and TITLE or 0, ns.db.columnGrowth == "LEFT" and IconRoom() or 0,
+            frameWidth, barHeight + CastRoom(), hidden, not Active())
+    end
     local main, casters = shown, {}
-    if ns.db.castersOwnList then
+    if ns.db.castersOwnList and not ns.clicking then
         main = {}
         for _, slot in ipairs(shown) do
             if slot.caster then casters[#casters + 1] = slot else main[#main + 1] = slot end
@@ -244,6 +261,18 @@ local function Refresh(gone)
         end
     end
     listed, listedSet = kept, isListed
+    if ns.clicking and ns.RankByScreen then
+        -- (out of combat: the screen order; in combat newcomers go last)
+        local changed = #kept ~= (ns.lastRanked or 0)
+        for _, slot in ipairs(kept) do
+            if not slot.ranked then changed, slot.ranked = true, true end
+        end
+        for _, slot in ipairs(byIndex) do
+            if not isListed[slot] then slot.ranked = nil end
+        end
+        ns.lastRanked = #kept
+        if changed then ns.RankByScreen() end
+    end
     Layout()
     UpdateHover()
     for _, slot in ipairs(joinedCasting) do MoveCasterUp(slot) end

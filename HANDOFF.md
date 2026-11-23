@@ -100,3 +100,25 @@ Plan doc: https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
 - Verified: luajit syntax, stubbed harness (every slider/button/dropdown
   option driven, swatch + cancel, Defaults, slash toggle; 0 errors). Not yet
   seen in game. Commit c1d5f2a, tag rollback/2026-11-23-2.
+- L's first look: window OK; close X fixed (it sat under the title's drag
+  area; tag -4).
+
+## Click to target in combat (2026-11-23, L: core feature)
+- Targeting.lua: header EnemyFramesKronosClicks (SecureHandlerAttributeTemplate)
+  + 40 SecureUnitButtonTemplate buttons (unit nameplateN, type1 target).
+  Attribute drivers p1..p40 = "[@nameplateN,harm,nodead] 1; 0" (game checks
+  every 0.2 s, also in combat); the _onattributechanged snippet places shown
+  buttons in rank order. Each bar (slot.cell) is reparented into its button
+  once at PLAYER_LOGIN (cell.pinned, mouse off), so bars follow the buttons.
+- Order: out of combat RankByScreen sets rank attributes by nameplate screen
+  place (Z-order: TL, TR, BL, BR, 4 levels); in combat a new token gets the
+  next rank (end of list); a gone token loses its rank, the rest close up.
+- Listing in click mode = every attackable, living enemy nameplate (secure
+  code can't see "in combat"); idle ones faded. Show-idle row removed.
+  Layout/position/visibility changes only out of combat (PlaceButtons);
+  title drag blocked in combat; groupCombatOnly = "[combat] show; hide".
+- Right-click a bar: own dark marker menu -> SetRaidTarget (assumed not
+  protected in 1.14.2; unverified).
+- Unverified in game: secure targeting of nameplateN on Kronos, @nameplateN
+  macro conditions (L asked to test /target [@nameplate1,harm,nodead]
+  nameplate1), frame levels after reparenting.

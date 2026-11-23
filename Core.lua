@@ -210,12 +210,20 @@ title:SetSize(defaults.barWidth, TITLE)
 title:SetNormalFontObject(GameFontNormalSmall)
 title:SetText(ENEMY)
 title:RegisterForDrag("LeftButton")
-title:SetScript("OnDragStart", function() if not ns.db.lockPosition then holder:StartMoving() end end)
+-- Not in combat: the click buttons can only follow the list out of combat.
+local dragging = false
+title:SetScript("OnDragStart", function()
+    if ns.db.lockPosition or InCombatLockdown() then return end
+    dragging = true
+    holder:StartMoving()
+end)
 title:SetScript("OnDragStop", function()
-    if ns.db.lockPosition then return end
+    if not dragging then return end
+    dragging = false
     holder:StopMovingOrSizing()
     local point, _, relativePoint, x, y = holder:GetPoint()
     EnemyFramesKronosDB.position = { point = point, relativePoint = relativePoint, x = x, y = y }
+    if ns.Layout then ns.Layout() end -- (the click buttons move with it)
 end)
 
 -- The corner the grid grows from: top or bottom, left or right.
