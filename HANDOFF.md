@@ -75,3 +75,28 @@ Plan doc: https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
   promised to L for Phase 5.
 - Open choice for L: Blizzard-template panel (quick, consistent) vs own
   dark, soft-styled widgets (matches the addon's look, more work).
+
+## Phase 5 built (2026-11-23): settings window, own dark style (L's pick)
+- Settings.lua rewritten for 1.14.2 and added to the TOC (after Kronos.lua).
+  /efk (alone, or config/options) toggles the window; Escape closes it;
+  Interface > AddOns > "Enemy Frames (Kronos)" has an Open settings button.
+- Own widgets, no Blizzard templates in the window: dark panel, 1-pixel dark
+  edges, soft shadow (ns.NewGlow), amber accent. Checkbox, slider (wheel
+  works), dropdown (shared menu, click outside closes), color swatch
+  (Blizzard's ColorPickerFrame via OpenColorPicker; Cancel restores).
+  Help line at the bottom explains the setting under the mouse.
+- Tabs: General, Layout, Look, Cast bars (Position: over/under the bar =
+  the promised option), Auras, Aggro & glows, Enemy info. Dependent rows dim
+  while their parent is off; bar color swatches show only for the chosen mode.
+- Every change runs ApplyAll (UpdateSize + StyleAggro + UpdateSlot for listed
+  enemies + UpdateHover); colors run a lighter pass; scale runs UpdateScale.
+  Test samples update live. Sidebar has Test and Defaults (page only, needs
+  a second click within 3 s).
+- Left out on purpose: bar width (stays 150), Target of target style, Beta
+  options (casters lists, hide minor, threat warning, quest colors), click to
+  target. Their code is still in the port, untested on 1.14.2.
+- New textures media\ui_check/ui_arrow/ui_knob/ui_close.tga (generator:
+  tools\make_ui_tga.py). New files: full client restart, not /reload.
+- Verified: luajit syntax, stubbed harness (every slider/button/dropdown
+  option driven, swatch + cancel, Defaults, slash toggle; 0 errors). Not yet
+  seen in game. Commit c1d5f2a, tag rollback/2026-11-23-2.
