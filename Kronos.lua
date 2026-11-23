@@ -1,6 +1,6 @@
--- What Test.lua, Clicking.lua and Settings.lua gave the other files, until
--- they're ported (Phases 5-7). Until then the addon runs on its defaults and
--- has no Test button.
+-- What Test.lua and Clicking.lua gave the other files in the 12.x version.
+-- RegisterSettings is a stand-in that Settings.lua replaces (it stays only
+-- if Settings.lua didn't load).
 
 local _, ns = ...
 

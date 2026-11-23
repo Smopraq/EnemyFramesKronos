@@ -1,483 +1,905 @@
--- The settings pages: Options > AddOns > Enemy Frames and the pages under it,
--- built with Blizzard's Settings API, and what each setting updates.
+-- The settings window: /efk (or the button under Interface > AddOns).
+-- The addon's own dark, soft look (no Blizzard templates in the window):
+-- a dark panel with a thin dark edge and a soft shadow, tabs on the left,
+-- two columns of settings on the right, and a help line at the bottom that
+-- explains the setting under the mouse. Every change shows at once, also on
+-- the /efk test samples. (1.14.2 has no Settings.* API: this replaces the
+-- 12.x version's Blizzard pages.)
 --
--- Sections: What a change updates, The pages.
+-- Sections: What a change updates, Look, Widgets, The pages, The window.
 
 local _, ns = ...
 
-local AGGRO_STYLES, AnchorGrid, RecolorSamples = ns.AGGRO_STYLES, ns.AnchorGrid, ns.RecolorSamples
-local CAST_PLACES, HEALTH_TEXTS, MARKER_PLACES = ns.CAST_PLACES, ns.HEALTH_TEXTS, ns.MARKER_PLACES
-local MAX_DEBUFFS, SOUNDS = ns.MAX_DEBUFFS, ns.SOUNDS
-local UpdateScale, defaults = ns.UpdateScale, ns.defaults
-local BAR_TEXTURES, BAR_COLORS, FONTS, OUTLINES = ns.BAR_TEXTURES, ns.BAR_COLORS, ns.FONTS, ns.OUTLINES
-local UpdateLevel, UpdateRole, CountDebuffs = ns.UpdateLevel, ns.UpdateRole, ns.CountDebuffs
-local StyleAllPlateBars = ns.StyleAllPlateBars
-local OFFSCREEN = ns.OFFSCREEN
-local PlaceCastBar, PlaceName, StyleAggro = ns.PlaceCastBar, ns.PlaceName, ns.StyleAggro
-local UpdateCast, UpdateClassification = ns.UpdateCast, ns.UpdateClassification
-local UpdateEnemyTarget, UpdateFocus, UpdateHealth = ns.UpdateEnemyTarget, ns.UpdateFocus, ns.UpdateHealth
-local UpdateLook, UpdateMarker, UpdateThreat = ns.UpdateLook, ns.UpdateMarker, ns.UpdateThreat
-local byIndex = ns.byIndex
-local CrowdControlFilters, DebuffFilter, UpdateAuras = ns.CrowdControlFilters, ns.DebuffFilter, ns.UpdateAuras
-local UpdateSlot = ns.UpdateSlot
-local ForEachListed, Layout, ListedSlot, Refresh = ns.ForEachListed, ns.Layout, ns.ListedSlot, ns.Refresh
-local SoundKit, UpdateHover = ns.SoundKit, ns.UpdateHover
-local SAMPLE_ENEMIES, ShowSamples, ToggleTest = ns.SAMPLE_ENEMIES, ns.ShowSamples, ns.ToggleTest
-local UpdateDebuffLook, UpdateSize = ns.UpdateDebuffLook, ns.UpdateSize
-local SetPinned, UpdateAllClickAreas, UpdateClicking = ns.SetPinned, ns.UpdateAllClickAreas, ns.UpdateClicking
-local UpdateOnlyNames, UpdatePrompt, plateParts = ns.UpdateOnlyNames, ns.UpdatePrompt, ns.plateParts
-local ShowWhatsNew = ns.ShowWhatsNew
+local defaults, byIndex, FLAT = ns.defaults, ns.byIndex, ns.FLAT
+local AGGRO_STYLES, BAR_COLORS, BAR_TEXTURES = ns.AGGRO_STYLES, ns.BAR_COLORS, ns.BAR_TEXTURES
+local CAST_PLACES, FONTS, HEALTH_TEXTS = ns.CAST_PLACES, ns.FONTS, ns.HEALTH_TEXTS
+local MARKER_PLACES, OUTLINES, SOUNDS = ns.MARKER_PLACES, ns.OUTLINES, ns.SOUNDS
+local MAX_DEBUFFS, COLORS, ColorRGB = ns.MAX_DEBUFFS, ns.COLORS, ns.ColorRGB
+local UpdateScale, UpdateRole, StyleAggro = ns.UpdateScale, ns.UpdateRole, ns.StyleAggro
+local ForEachListed, Layout, Refresh = ns.ForEachListed, ns.Layout, ns.Refresh
+local UpdateHover, UpdateSlot, SoundKit = ns.UpdateHover, ns.UpdateSlot, ns.SoundKit
+local UpdateLook, UpdateThreat, NewGlow = ns.UpdateLook, ns.UpdateThreat, ns.NewGlow
+if not (ns.UpdateSize and UpdateSlot and NewGlow) then return end -- (a file before this one didn't load)
 
 ---------------------------------------------------------------------------
 -- What a change updates
 ---------------------------------------------------------------------------
 
-local function OnClickToTargetChanged()
-    UpdateClicking()
-    ForEachListed(UpdateLook) -- the frames' own bars: darker or not
-    UpdatePrompt()
-    UpdateOnlyNames()
-end
-
-local function OnAurasChanged()
-    for _, slot in ipairs(byIndex) do
-        if slot.debuffs then slot.debuffs:SetAuraGroupFilterString("mine", DebuffFilter()) end
-        if slot.crowdControl then slot.crowdControl:SetAuraGroupCandidateFilters("cc", CrowdControlFilters()) end
-        if slot.debuffs or slot.dispellable or slot.crowdControl or ListedSlot(slot.unit) then UpdateAuras(slot) end
-    end
-    if ns.testing then ShowSamples() end
-    Layout()
-end
-
-local function OnAggroChanged()
+-- Everything: sizes, fonts, places, then each listed enemy's frame again.
+-- (Settings change rarely, so one full pass is simpler than one per setting.)
+local function ApplyAll()
     UpdateRole()
     for _, slot in ipairs(byIndex) do StyleAggro(slot) end
-    ForEachListed(UpdateThreat)
-    if ns.testing then ShowSamples() end
+    ns.UpdateSize() -- (also the Test samples and the layout)
+    ForEachListed(UpdateSlot)
+    UpdateHover()
 end
 
--- Bar texture and color, background and fonts.
-local function OnLookChanged()
-    StyleAllPlateBars()
-    UpdateSize()
-    ForEachListed(UpdateLook)
+-- Who's listed can change.
+local function ApplyListed()
+    Refresh()
+    ApplyAll()
 end
 
--- A color swatch: Blizzard's color picker sends every step of a drag, so only
--- the colors are done again.
-local function OnBarColorChanged()
-    ForEachListed(UpdateLook)
-    RecolorSamples()
-end
-
-local function OnHighlightColorChanged()
+-- A color: a picker sends every step of a drag, so only colors are redone.
+local function ApplyColor()
     for _, slot in ipairs(byIndex) do StyleAggro(slot) end
+    ForEachListed(UpdateLook)
     ForEachListed(UpdateThreat)
-    RecolorSamples()
+    if ns.testing and ns.ShowSamples then ns.ShowSamples() end
 end
 
-local function OnDebuffCountChanged()
-    for _, slot in ipairs(byIndex) do CountDebuffs(slot) end
-    if ns.testing then ShowSamples() end
-    Layout() -- the icons' room in a column
+local function ApplyScale()
+    UpdateScale()
+    Layout()
 end
 
-local function OnMarkerChanged()
-    for _, slot in ipairs(byIndex) do PlaceName(slot) end
-    ForEachListed(UpdateMarker)
-    if ns.testing then ShowSamples() end
+---------------------------------------------------------------------------
+-- Look
+---------------------------------------------------------------------------
+
+local MEDIA = "Interface\\AddOns\\EnemyFramesKronos\\media\\"
+local WIDTH, HEIGHT, SIDEBAR, HEADER, FOOTER = 620, 452, 138, 44, 40
+local PAD, COLUMN_GAP = 18, 26
+local COLUMN = math.floor((WIDTH - SIDEBAR - 2 * PAD - COLUMN_GAP) / 2)
+local LOOK = {
+    panel = { 0.055, 0.055, 0.065, 0.97 },
+    sidebar = { 0.035, 0.035, 0.042, 1 },
+    edge = { 0, 0, 0, 1 },
+    field = { 0.11, 0.11, 0.13, 1 },
+    fieldHover = { 0.16, 0.16, 0.19, 1 },
+    text = { 0.88, 0.88, 0.9 },
+    bright = { 1, 1, 1 },
+    muted = { 0.52, 0.52, 0.57 },
+    accent = { 1, 0.74, 0.28 },
+    knob = { 0.93, 0.93, 0.95 },
+}
+local PX = 1 -- one screen pixel in the window's units (Build)
+
+local function Fill(frame, color, layer, sublevel)
+    local texture = frame:CreateTexture(nil, layer or "BACKGROUND", nil, sublevel or 0)
+    texture:SetTexture(FLAT)
+    texture:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
+    return texture
 end
 
-local function OnInfoChanged()
-    ForEachListed(function(slot)
-        UpdateHealth(slot)
-        UpdateFocus(slot)
-        UpdateClassification(slot)
-        UpdateLevel(slot)
-        UpdateEnemyTarget(slot)
+-- A flat fill inside a thin dark edge (one pixel, like Kui's).
+local function Framed(frame, color, sublevel)
+    local edge = Fill(frame, LOOK.edge, "BACKGROUND", (sublevel or 0))
+    edge:SetAllPoints()
+    local fill = Fill(frame, color, "BACKGROUND", (sublevel or 0) + 1)
+    fill:SetPoint("TOPLEFT", PX, -PX)
+    fill:SetPoint("BOTTOMRIGHT", -PX, PX)
+    return fill, edge
+end
+
+local function Text(parent, fontObject, color, size)
+    local text = parent:CreateFontString(nil, "OVERLAY", fontObject or "GameFontHighlight")
+    if size then
+        local file, _, flags = text:GetFont()
+        text:SetFont(file, size, flags)
+    end
+    color = color or LOOK.text
+    text:SetTextColor(color[1], color[2], color[3])
+    text:SetJustifyH("LEFT")
+    text:SetWordWrap(false)
+    return text
+end
+
+local function Color(region, color, a)
+    if region.SetTextColor then
+        region:SetTextColor(color[1], color[2], color[3], a or 1)
+    else
+        region:SetVertexColor(color[1], color[2], color[3], a or color[4] or 1)
+    end
+end
+
+---------------------------------------------------------------------------
+-- Widgets
+---------------------------------------------------------------------------
+
+local widgets = {} -- every setting's widget: refreshed after any change
+local Help -- (The window) shows a setting's help line, or the default one
+
+-- After a change: every widget shows its value and whether it can be used.
+local function RefreshAll()
+    for _, widget in ipairs(widgets) do widget:Refresh() end
+end
+
+-- A click's sound, if this client has it.
+local function Click(name)
+    local kit = SOUNDKIT and SOUNDKIT[name]
+    if kit then PlaySound(kit) end
+end
+
+local function Changed(widget)
+    if widget.apply then widget.apply() end
+    RefreshAll()
+end
+
+-- A row's shared part: mouse-over help, and a predicate graying it out
+-- (or hiding it, with hide) while it can't be used.
+local function Row(parent, spec, height)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetSize(COLUMN, height)
+    row.key, row.tip, row.when, row.hide = spec.key, spec.tip, spec.when, spec.hide
+    row.apply = spec.apply or ApplyAll
+    row:SetScript("OnEnter", function(self)
+        if self.OnHover then self:OnHover(true) end
+        Help(self.tip)
     end)
-    if ns.testing then ShowSamples() end
+    row:SetScript("OnLeave", function(self)
+        if self.OnHover then self:OnHover(false) end
+        Help(nil)
+    end)
+    widgets[#widgets + 1] = row
+    return row
 end
 
--- The icons are as big as the bars are tall.
-local function OnBarHeightChanged()
-    UpdateSize()
-    UpdateDebuffLook()
+local function Usable(row)
+    return not row.when or row.when()
 end
 
-local function OnGrowthChanged()
-    AnchorGrid()
-    Layout()
+local function ShowUsable(row, usable)
+    if row.hide then
+        row:SetShown(usable)
+    else
+        row:SetAlpha(usable and 1 or 0.35)
+    end
+    row:EnableMouse(usable)
+    if row.control then row.control:EnableMouse(usable) end
 end
 
--- So you hear the one you picked.
-local function OnSoundChanged()
-    PlaySound(SoundKit())
+-- A section title in the accent color, with a line under it that fades out.
+local function NewHeader(parent, text)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetSize(COLUMN, 24)
+    local label = Text(frame, "GameFontNormal", LOOK.accent, 12)
+    label:SetPoint("BOTTOMLEFT", 0, 7)
+    label:SetText(text)
+    local line = Fill(frame, LOOK.accent, "ARTWORK")
+    line:SetHeight(PX)
+    line:SetPoint("BOTTOMLEFT", 0, 2)
+    line:SetPoint("BOTTOMRIGHT", 0, 2)
+    if line.SetGradientAlpha then
+        local a = LOOK.accent
+        line:SetGradientAlpha("HORIZONTAL", a[1], a[2], a[3], 0.55, a[1], a[2], a[3], 0)
+    else
+        line:SetAlpha(0.3)
+    end
+    return frame
 end
 
-local function OnCastChanged()
-    for _, slot in ipairs(byIndex) do PlaceCastBar(slot) end
-    ForEachListed(UpdateCast)
-    if ns.testing then ShowSamples() end
-    Layout()
+local function NewCheckbox(parent, spec)
+    local row = Row(parent, spec, 22)
+    local box = CreateFrame("Frame", nil, row)
+    box:SetSize(14, 14)
+    box:SetPoint("LEFT", 1, 0)
+    local fill = Framed(box, LOOK.field)
+    local glow = NewGlow(box, box, LOOK.accent[1], LOOK.accent[2], LOOK.accent[3], 0.4, 5, true)
+    local check = box:CreateTexture(nil, "OVERLAY")
+    check:SetTexture(MEDIA .. "ui_check")
+    check:SetSize(16, 16)
+    check:SetPoint("CENTER", 1, 0)
+    Color(check, LOOK.accent)
+    local label = Text(row, "GameFontHighlight", LOOK.text, 12)
+    label:SetPoint("LEFT", box, "RIGHT", 8, 0)
+    label:SetPoint("RIGHT", row, "RIGHT")
+    label:SetText(spec.label)
+    function row:OnHover(on)
+        Color(label, on and LOOK.bright or LOOK.text)
+        Color(fill, on and LOOK.fieldHover or LOOK.field)
+    end
+    function row:Refresh()
+        local on = ns.db[self.key] and true or false
+        check:SetShown(on)
+        glow:SetShown(on)
+        ShowUsable(self, Usable(self))
+    end
+    row:SetScript("OnClick", function(self)
+        ns.db[self.key] = not ns.db[self.key]
+        Click(ns.db[self.key] and "IG_MAINMENU_OPTION_CHECKBOX_ON" or "IG_MAINMENU_OPTION_CHECKBOX_OFF")
+        Changed(self)
+    end)
+    return row
 end
 
--- Blizzard's Show Offscreen Nameplates. The row shows the game's own value,
--- kept in a table of its own (not saved), and sets it.
-local offscreen, offscreenSetting = {}, nil
+local function Percent(value) return ("%d%%"):format(math.floor(value * 100 + 0.5)) end
+local function Whole(value) return ("%d"):format(math.floor(value + 0.5)) end
 
-local function UpdateOffscreenRow()
-    local on = C_CVar.GetCVarBool(OFFSCREEN) or false
-    if not offscreenSetting or offscreen.showOffscreen == on then return end
-    offscreen.showOffscreen = on
-    offscreenSetting:NotifyUpdate()
+-- A thin track with the part up to the knob in the accent color; the knob
+-- gets a soft glow under the mouse. The mouse wheel moves it a step.
+local function NewSlider(parent, spec)
+    local row = Row(parent, spec, 40)
+    local format = spec.format or Whole
+    local label = Text(row, "GameFontHighlight", LOOK.text, 12)
+    label:SetPoint("TOPLEFT", 1, -2)
+    label:SetText(spec.label)
+    local value = Text(row, "GameFontHighlight", LOOK.accent, 12)
+    value:SetPoint("TOPRIGHT", -1, -2)
+    value:SetJustifyH("RIGHT")
+    local slider = CreateFrame("Slider", nil, row)
+    row.control = slider
+    slider:SetOrientation("HORIZONTAL")
+    slider:SetPoint("BOTTOMLEFT", 0, 2)
+    slider:SetPoint("BOTTOMRIGHT", 0, 2)
+    slider:SetHeight(16)
+    slider:SetMinMaxValues(spec.min, spec.max)
+    slider:SetValueStep(spec.step)
+    if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+    slider:SetHitRectInsets(0, 0, -4, -4)
+    local track = CreateFrame("Frame", nil, slider)
+    track:SetPoint("LEFT", 0, 0)
+    track:SetPoint("RIGHT", 0, 0)
+    track:SetHeight(5)
+    track:SetFrameLevel(slider:GetFrameLevel())
+    Framed(track, LOOK.field)
+    slider:SetThumbTexture(MEDIA .. "ui_knob")
+    local knob = slider:GetThumbTexture()
+    knob:SetSize(12, 12)
+    knob:SetDrawLayer("OVERLAY", 2)
+    Color(knob, LOOK.knob)
+    local halo = slider:CreateTexture(nil, "OVERLAY", nil, 1)
+    halo:SetTexture(MEDIA .. "ui_knob")
+    halo:SetSize(22, 22)
+    halo:SetPoint("CENTER", knob, "CENTER")
+    Color(halo, LOOK.accent, 0.22)
+    halo:Hide()
+    local filled = track:CreateTexture(nil, "ARTWORK")
+    filled:SetTexture(FLAT)
+    Color(filled, LOOK.accent, 0.85)
+    filled:SetPoint("TOPLEFT", PX, -PX)
+    filled:SetPoint("BOTTOM", 0, PX)
+    filled:SetPoint("RIGHT", knob, "CENTER")
+    local refreshing = false
+    local function Snap(v)
+        v = spec.min + math.floor((v - spec.min) / spec.step + 0.5) * spec.step
+        v = tonumber(("%.4f"):format(v)) -- (no 0.15000000000000002)
+        return math.max(spec.min, math.min(spec.max, v))
+    end
+    slider:SetScript("OnValueChanged", function(_, v)
+        v = Snap(v)
+        value:SetText(format(v))
+        if refreshing or ns.db[row.key] == v then return end
+        ns.db[row.key] = v
+        Changed(row)
+    end)
+    local function Hover(on)
+        halo:SetShown(on)
+        Color(label, on and LOOK.bright or LOOK.text)
+    end
+    row.OnHover = function(_, on) Hover(on) end
+    slider:SetScript("OnEnter", function() Hover(true) Help(row.tip) end)
+    slider:SetScript("OnLeave", function() Hover(false) Help(nil) end)
+    slider:EnableMouseWheel(true)
+    slider:SetScript("OnMouseWheel", function(self, delta)
+        self:SetValue(Snap(self:GetValue() + delta * spec.step))
+    end)
+    row:EnableMouseWheel(true)
+    row:SetScript("OnMouseWheel", function(_, delta)
+        slider:SetValue(Snap(slider:GetValue() + delta * spec.step))
+    end)
+    function row:Refresh()
+        refreshing = true
+        local v = ns.db[self.key]
+        slider:SetValue(v)
+        value:SetText(format(v))
+        refreshing = false
+        ShowUsable(self, Usable(self))
+    end
+    return row
+end
+
+-- The list a dropdown opens: one for all, over everything, closed by a click
+-- anywhere else.
+local menu
+local function CloseMenu()
+    if menu then
+        menu:Hide()
+        menu.catcher:Hide()
+    end
+end
+
+local function OpenMenu(field, choices, current, onPick)
+    if not menu then
+        menu = CreateFrame("Frame", nil, UIParent)
+        menu:SetFrameStrata("FULLSCREEN_DIALOG")
+        menu:SetClampedToScreen(true)
+        menu:EnableMouse(true)
+        Framed(menu, LOOK.panel)
+        local shadow = NewGlow(menu, menu, 0, 0, 0, 0.55, 10, true)
+        shadow:SetFrameLevel(menu:GetFrameLevel())
+        menu.rows = {}
+        local catcher = CreateFrame("Button", nil, UIParent)
+        catcher:SetFrameStrata("FULLSCREEN") -- (under the menu)
+        catcher:SetAllPoints(UIParent)
+        catcher:RegisterForClicks("AnyUp")
+        catcher:SetScript("OnClick", CloseMenu)
+        catcher:Hide()
+        menu.catcher = catcher
+        menu:Hide()
+    end
+    local ROW = 20
+    for i, choice in ipairs(choices) do
+        local item = menu.rows[i]
+        if not item then
+            item = CreateFrame("Button", nil, menu)
+            item:SetHeight(ROW)
+            local hover = Fill(item, { 1, 1, 1, 0.06 }, "ARTWORK")
+            hover:SetAllPoints()
+            hover:Hide()
+            item.hover = hover
+            item.label = Text(item, "GameFontHighlight", LOOK.text, 12)
+            item.label:SetPoint("LEFT", 22, 0)
+            item.label:SetPoint("RIGHT", -8, 0)
+            item.check = item:CreateTexture(nil, "OVERLAY")
+            item.check:SetTexture(MEDIA .. "ui_check")
+            item.check:SetSize(14, 14)
+            item.check:SetPoint("LEFT", 5, 0)
+            Color(item.check, LOOK.accent)
+            item:SetScript("OnEnter", function(self) self.hover:Show() end)
+            item:SetScript("OnLeave", function(self) self.hover:Hide() end)
+            menu.rows[i] = item
+        end
+        item:ClearAllPoints()
+        item:SetPoint("TOPLEFT", PX, -PX - (i - 1) * ROW - 3)
+        item:SetPoint("RIGHT", -PX, 0)
+        item.label:SetText(choice[2])
+        local picked = choice[1] == current
+        item.check:SetShown(picked)
+        Color(item.label, picked and LOOK.accent or LOOK.text)
+        item:SetScript("OnClick", function()
+            CloseMenu()
+            Click("IG_MAINMENU_OPTION_CHECKBOX_ON")
+            onPick(choice[1])
+        end)
+        item:Show()
+    end
+    for i = #choices + 1, #menu.rows do menu.rows[i]:Hide() end
+    menu:SetScale(field:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    menu:SetSize(field:GetWidth(), #choices * ROW + 2 * PX + 6)
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPLEFT", field, "BOTTOMLEFT", 0, -2)
+    menu.catcher:Show()
+    menu:Show()
+    menu:Raise()
+end
+
+local function ChoiceLabel(choices, key)
+    for _, choice in ipairs(choices) do
+        if choice[1] == key then return choice[2] end
+    end
+    return choices[1][2]
+end
+
+local function NewDropdown(parent, spec)
+    local row = Row(parent, spec, 42)
+    local label = Text(row, "GameFontHighlight", LOOK.text, 12)
+    label:SetPoint("TOPLEFT", 1, -2)
+    label:SetText(spec.label)
+    local field = CreateFrame("Button", nil, row)
+    row.control = field
+    field:SetPoint("BOTTOMLEFT", 0, 1)
+    field:SetPoint("BOTTOMRIGHT", 0, 1)
+    field:SetHeight(21)
+    local fill = Framed(field, LOOK.field)
+    local shown = Text(field, "GameFontHighlight", LOOK.text, 12)
+    shown:SetPoint("LEFT", 8, 0)
+    shown:SetPoint("RIGHT", -22, 0)
+    local arrow = field:CreateTexture(nil, "OVERLAY")
+    arrow:SetTexture(MEDIA .. "ui_arrow")
+    arrow:SetSize(14, 14)
+    arrow:SetPoint("RIGHT", -5, 0)
+    Color(arrow, LOOK.muted)
+    local function Hover(on)
+        Color(fill, on and LOOK.fieldHover or LOOK.field)
+        Color(arrow, on and LOOK.accent or LOOK.muted)
+        Color(label, on and LOOK.bright or LOOK.text)
+    end
+    row.OnHover = function(_, on) Hover(on) end
+    field:SetScript("OnEnter", function() Hover(true) Help(row.tip) end)
+    field:SetScript("OnLeave", function() Hover(false) Help(nil) end)
+    local function Pick(key)
+        if ns.db[row.key] == key then return end
+        ns.db[row.key] = key
+        Changed(row)
+    end
+    field:SetScript("OnClick", function()
+        if menu and menu:IsShown() then
+            CloseMenu()
+        else
+            OpenMenu(field, spec.choices, ns.db[row.key], Pick)
+        end
+    end)
+    row:SetScript("OnClick", function() field:Click() end)
+    function row:Refresh()
+        shown:SetText(ChoiceLabel(spec.choices, ns.db[self.key]))
+        ShowUsable(self, Usable(self))
+    end
+    return row
+end
+
+-- A color square and its name; a click opens Blizzard's color picker
+-- (Cancel puts the old color back). Saved as AARRGGBB, as before.
+local function NewSwatch(parent, spec)
+    local row = Row(parent, spec, 22)
+    row.apply = spec.apply or ApplyColor
+    local square = CreateFrame("Frame", nil, row)
+    square:SetSize(14, 14)
+    square:SetPoint("LEFT", 1, 0)
+    local color = Framed(square, { 1, 1, 1, 1 })
+    local label = Text(row, "GameFontHighlight", LOOK.text, 12)
+    label:SetPoint("LEFT", square, "RIGHT", 8, 0)
+    label:SetPoint("RIGHT", row, "RIGHT")
+    label:SetText(spec.label)
+    function row:OnHover(on) Color(label, on and LOOK.bright or LOOK.text) end
+    local function Set(r, g, b)
+        ns.db[row.key] = ("ff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5),
+            math.floor(b * 255 + 0.5))
+        Changed(row)
+    end
+    row:SetScript("OnClick", function()
+        local r, g, b = ColorRGB(row.key)
+        OpenColorPicker({ r = r, g = g, b = b, hasOpacity = false,
+            swatchFunc = function() Set(ColorPickerFrame:GetColorRGB()) end,
+            cancelFunc = function(old) Set(old.r, old.g, old.b) end })
+    end)
+    function row:Refresh()
+        color:SetVertexColor(ColorRGB(self.key))
+        ShowUsable(self, Usable(self))
+    end
+    return row
 end
 
 ---------------------------------------------------------------------------
 -- The pages
 ---------------------------------------------------------------------------
 
-local function RegisterSettings()
-    local MIN_BAR_WIDTH, MAX_BAR_WIDTH, MIN_BAR_HEIGHT, MAX_BAR_HEIGHT = 100, 300, 14, 40
-    local MAX_ROWS, MAX_SPACING = 10, 10
-    local MIN_AGGRO_SIZE, MAX_AGGRO_SIZE = 1, 10
-    local MIN_MARKER_SIZE, MAX_MARKER_SIZE = 10, 40
-    local MIN_CAST_HEIGHT, MAX_CAST_HEIGHT = 8, 30
-    -- Rows go to the current page; Page() starts a sub-page.
-    local main, layout = Settings.RegisterVerticalLayoutCategory("Enemy Frames")
-    local category, pages = main, { [main] = true }
-    local function Page(name)
-        category, layout = Settings.RegisterVerticalLayoutSubcategory(main, name)
-        pages[category] = true
+local function On(key) return function() return ns.db[key] end end
+local function Is(key, ...)
+    local values = { ... }
+    return function()
+        for _, v in ipairs(values) do
+            if ns.db[key] == v then return true end
+        end
+        return false
     end
+end
+local function Both(a, b) return function() return a() and b() end end
 
-    -- The game calls a nil change callback too (an error), so only real ones
-    -- are set.
-    local function Register(key, name, onChange)
-        local setting = Settings.RegisterAddOnSetting(category, "EnemyFrames_" .. key, key, ns.db,
-            type(defaults[key]), name, defaults[key])
-        if onChange then setting:SetValueChangedCallback(onChange) end
-        return setting
-    end
-    local function Checkbox(key, name, onChange, tooltip)
-        return Settings.CreateCheckbox(category, Register(key, name, onChange), tooltip)
-    end
-    local function Header(text)
-        if CreateSettingsListSectionHeaderInitializer then
-            layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(text))
-        end
-    end
-    -- Which rows show is worked out again only when the page is drawn again.
-    local function Redraw()
-        if SettingsInbound and SettingsInbound.RepairDisplay then pcall(SettingsInbound.RepairDisplay) end
-    end
-    -- For a setting other rows are indented under.
-    local function AndRedraw(onChange)
-        return function()
-            if onChange then onChange() end
-            Redraw()
-        end
-    end
-    -- A row indented under another, shown only while shown() says so.
-    local function Indent(row, parent, shown)
-        if type(row.SetParentInitializer) == "function" then row:SetParentInitializer(parent, shown) end
-        if type(row.AddShownPredicate) == "function" then row:AddShownPredicate(shown) end
-        return row
-    end
-    local function On(key) return function() return ns.db[key] end end
-    -- Rows the target of target style doesn't use are grayed out in it:
-    -- Blizzard's modify predicate, checked again when Style changes. Only the
-    -- row reads it (the settings search doesn't), so it can't taint the search.
-    local BARS_ONLY = { barWidth = true, barHeight = true, aggroSize = true, barTexture = true, barColor = true,
-        backgroundAlpha = true, barCustomColor = true, hostileColor = true, neutralColor = true, healthFullColor = true,
-        healthHalfColor = true, healthLowColor = true, questHostileColor = true, questNeutralColor = true }
-    local function Bars() return ns.db.style ~= "TOT" end
-    -- Its tooltip then says why.
-    local function Tooltip(key, text)
-        if not BARS_ONLY[key] then return text end
-        return function()
-            if Bars() then return text end
-            return text .. "\n\n" .. RED_FONT_COLOR:WrapTextInColorCode("Does not work in the Target of target style.")
-        end
-    end
-    local function GrayOut(key, initializer)
-        if BARS_ONLY[key] then
-            initializer:AddModifyPredicate(Bars)
-            initializer:AddEvaluateStateCVar("EnemyFrames_style")
-        end
-    end
-    -- onChange: UpdateSize unless given.
-    local function Slider(key, name, minValue, maxValue, step, tooltip, onChange, formatter)
-        local options = Settings.CreateSliderOptions(minValue, maxValue, step)
-        options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, formatter)
-        local row = Settings.CreateSlider(category, Register(key, name, onChange or UpdateSize), options,
-            Tooltip(key, tooltip))
-        GrayOut(key, row)
-        return row
-    end
-    local function Dropdown(key, name, choices, onChange, tooltip)
-        local function GetOptions()
-            local container = Settings.CreateControlTextContainer()
-            for _, choice in ipairs(choices) do container:Add(choice[1], choice[2]) end
-            return container:GetData()
-        end
-        local row = Settings.CreateDropdown(category, Register(key, name, onChange), GetOptions, Tooltip(key, tooltip))
-        GrayOut(key, row)
-        return row
-    end
-    -- Blizzard's color swatch row and its color picker. used: whether its color
-    -- can be used now (grayed out otherwise), asked again when the settings
-    -- named after it change.
-    local function Swatch(key, name, onChange, tooltip, used, ...)
-        local initializer = Settings.CreateColorSwatch(category, Register(key, name, onChange), Tooltip(key, tooltip))
-        GrayOut(key, initializer)
-        if used then
-            initializer:AddModifyPredicate(used)
-            for i = 1, select("#", ...) do initializer:AddEvaluateStateCVar("EnemyFrames_" .. select(i, ...)) end
-        end
-        return initializer
-    end
-    local function BarColorIs(...)
-        local modes = { ... }
-        return function()
-            for _, mode in ipairs(modes) do
-                if ns.db.barColor == mode then return true end
+-- Each page: a name and two columns of { kind, spec }. A swatch with "at"
+-- shares its place with the swatches other choices show (only one set shows).
+local PAGES = {
+    { "General", {
+        { "header", "When it shows" },
+        { "check", { key = "showIdle", label = "Enemies not in combat", apply = ApplyListed,
+            tip = "Also lists enemies around you that aren't fighting yet, faded. Your target is listed either way." } },
+        { "check", { key = "groupCombatOnly", label = "Only while my group fights", apply = ApplyListed,
+            tip = "Shows the frames only while you or someone in your group is in combat." } },
+        { "check", { key = "instancesOnly", label = "Only in dungeons and raids", apply = ApplyListed,
+            tip = "No frames outside dungeons and raids. The test samples still work." } },
+    }, {
+        { "header", "Sound" },
+        { "check", { key = "joinSound", label = "Sound when an enemy joins", apply = RefreshAll,
+            tip = "Plays a sound when a new enemy joins your fight (once for a pull of several)." } },
+        { "dropdown", { key = "joinSoundKit", label = "Sound", choices = SOUNDS, when = On("joinSound"),
+            apply = function() PlaySound(SoundKit()) end, tip = "The sound that plays. You hear it when you pick it." } },
+    } },
+    { "Layout", {
+        { "header", "Size" },
+        { "slider", { key = "frameScale", label = "Scale", min = 0.5, max = 2, step = 0.05, format = Percent,
+            apply = ApplyScale, tip = "The size of the whole list and everything on it. Bar width stays 150." } },
+        { "slider", { key = "barHeight", label = "Bar height", min = 14, max = 40, step = 1,
+            tip = "The height of each bar. The debuff icons grow with it." } },
+        { "header", "Title" },
+        { "check", { key = "showTitle", label = "Show title", tip = "The \"Enemy\" title over the list. It still shows during the test, so you can drag the list." } },
+        { "check", { key = "showCount", label = "Show enemy count", tip = "The number of listed enemies in the title, like \"Enemy (5)\"." } },
+        { "check", { key = "lockPosition", label = "Lock position", apply = RefreshAll,
+            tip = "Dragging the title doesn't move the list." } },
+    }, {
+        { "header", "Arrangement" },
+        { "slider", { key = "rows", label = "Bars per column", min = 1, max = 10, step = 1,
+            tip = "How many bars go down a column before a new column starts." } },
+        { "slider", { key = "spacing", label = "Spacing", min = 0, max = 10, step = 1, tip = "The gap between bars." } },
+        { "dropdown", { key = "rowGrowth", label = "Bars grow", choices = { { "DOWN", "Down" }, { "UP", "Up" } },
+            tip = "Which way new bars go. With Up the title is at the bottom." } },
+        { "dropdown", { key = "columnGrowth", label = "Columns grow", choices = { { "RIGHT", "Right" }, { "LEFT", "Left" } },
+            tip = "Which way new columns go." } },
+    } },
+    { "Look", {
+        { "header", "Bars" },
+        { "dropdown", { key = "barTexture", label = "Bar texture", choices = BAR_TEXTURES,
+            tip = "The health bar's texture: Blizzard's raid frame fill, flat, the classic unit frame bar, or the skill bar." } },
+        { "dropdown", { key = "barColor", label = "Bar color", choices = BAR_COLORS,
+            tip = "Color by hostile or neutral, class colors for enemy players, by health, or one color of your own." } },
+        { "swatch", { key = "barCustomColor", label = "Bar color", at = 1, hide = true, when = Is("barColor", "CUSTOM"),
+            tip = "The color of every bar." } },
+        { "swatch", { key = "hostileColor", label = "Hostile", at = 1, hide = true, when = Is("barColor", "REACTION", "CLASS"),
+            tip = "Hostile enemies (and monsters, with class colors)." } },
+        { "swatch", { key = "neutralColor", label = "Neutral", at = 2, hide = true, when = Is("barColor", "REACTION", "CLASS"),
+            tip = "Neutral enemies: the ones that don't attack first." } },
+        { "swatch", { key = "healthFullColor", label = "Full health", at = 1, hide = true, when = Is("barColor", "HEALTH"),
+            tip = "The color at full health. It turns into the half health color as health goes down." } },
+        { "swatch", { key = "healthHalfColor", label = "Half health", at = 2, hide = true, when = Is("barColor", "HEALTH"),
+            tip = "The color at half health." } },
+        { "swatch", { key = "healthLowColor", label = "Low health", at = 3, hide = true, when = Is("barColor", "HEALTH"),
+            tip = "The color with almost no health left." } },
+        { "slider", { key = "backgroundAlpha", label = "Background opacity", min = 0, max = 1, step = 0.05, format = Percent,
+            tip = "How solid the dark background behind each bar is." } },
+    }, {
+        { "header", "Text" },
+        { "dropdown", { key = "font", label = "Font", choices = FONTS,
+            tip = "The font on the bars. Korean and Chinese clients keep Blizzard's font." } },
+        { "slider", { key = "textSize", label = "Text size", min = 8, max = 18, step = 1,
+            tip = "The size of the names, who they attack and the level." } },
+        { "dropdown", { key = "textOutline", label = "Text outline", choices = OUTLINES,
+            tip = "An outline around the text: easier to read over bright colors." } },
+    } },
+    { "Cast bars", {
+        { "header", "Cast bars" },
+        { "check", { key = "showCasts", label = "Show cast bars",
+            tip = "What each enemy casts: yellow for a cast, green for a channel, gray when it can't be interrupted, red when it's interrupted." } },
+        { "dropdown", { key = "castPosition", label = "Position", choices = CAST_PLACES, when = On("showCasts"),
+            tip = "Over the bar (covers the name while it casts), or under the bar (the bars move apart to make room)." } },
+        { "slider", { key = "castHeight", label = "Height under the bar", min = 8, max = 30, step = 1,
+            when = Both(On("showCasts"), Is("castPosition", "BELOW")),
+            tip = "The cast bar's height when it's under the bar. Over the bar it's as tall as the bar." } },
+    }, {
+        { "header", "On the cast bar" },
+        { "check", { key = "castText", label = "Spell name", when = On("showCasts"), tip = "The spell's name on the cast bar." } },
+        { "check", { key = "castIcon", label = "Spell icon", when = On("showCasts"),
+            tip = "The spell's icon at the left of the cast bar (a shield when it can't be interrupted)." } },
+        { "check", { key = "castFlash", label = "Glow when interruptible", when = On("showCasts"),
+            tip = "The cast bar glows while the cast can be interrupted." } },
+        { "check", { key = "castOnlyInterruptible", label = "Only interruptible casts", when = On("showCasts"),
+            tip = "Shows only the casts you can interrupt." } },
+    } },
+    { "Auras", {
+        { "header", "Debuffs" },
+        { "check", { key = "showDebuffs", label = "Show debuffs", tip = "Debuffs right of each bar, with the time left." } },
+        { "dropdown", { key = "debuffsFrom", label = "Debuffs from", choices = { { "MINE", "Only me" }, { "ANY", "Anyone" } },
+            when = On("showDebuffs"), tip = "Only your debuffs, or everyone's." } },
+        { "slider", { key = "maxDebuffs", label = "Debuffs shown", min = 1, max = MAX_DEBUFFS, step = 1, when = On("showDebuffs"),
+            tip = "How many debuffs each enemy shows at most." } },
+        { "check", { key = "showDispellable", label = "Buffs I can dispel",
+            tip = "The enemy's buffs you or your group can dispel (enrages too), after the debuffs, with a soft glow in the dispel type's color." } },
+        { "header", "Crowd control" },
+        { "check", { key = "showCC", label = "Show crowd control",
+            tip = "Sheep, sap, fear, stuns...: a blue bar over the enemy's bar, like a cast bar, with the spell and time left." } },
+        { "check", { key = "ccBreakableOnly", label = "Only breakable covers the bar", when = On("showCC"),
+            tip = "Only crowd control that breaks on damage covers the bar, so you know not to hit it. Stuns and the like show as an icon left of the bar." } },
+    }, {
+        { "header", "Icons" },
+        { "slider", { key = "iconSize", label = "Icon size", min = 0.5, max = 1.5, step = 0.05, format = Percent,
+            tip = "The icons against the bar's height (100% is as tall as the bar)." } },
+        { "check", { key = "showTimer", label = "Show timers", tip = "The seconds left on each icon." } },
+        { "slider", { key = "timerSize", label = "Timer size", min = 0.5, max = 1.5, step = 0.1, format = Percent,
+            when = On("showTimer"), tip = "The size of the seconds on the icons." } },
+        { "check", { key = "showSwipe", label = "Cooldown swipe", tip = "The dark sweep over each icon as its time runs out." } },
+    } },
+    { "Aggro & glows", {
+        { "header", "Aggro" },
+        { "dropdown", { key = "aggroStyle", label = "Aggro highlight", choices = AGGRO_STYLES,
+            tip = "How a bar shows its enemy is attacking you. Soft glow is the default." } },
+        { "dropdown", { key = "aggroOn", label = "Highlight", choices = { { "YOU", "Enemies attacking me" },
+            { "LOOSE", "Enemies not attacking me" }, { "AUTO", "By my role" } },
+            tip = "Mark the enemies on you, or the loose ones for a tank to pick up. By my role: loose ones while you're in a tank stance or form." } },
+        { "swatch", { key = "highlightColor", label = "Highlight color", tip = "The aggro highlight's color." } },
+        { "slider", { key = "aggroSize", label = "Thickness", min = 1, max = 10, step = 1,
+            when = Is("aggroStyle", "BORDER", "CORNERS", "STRIPE"),
+            tip = "How thick the border, corner marks and side stripe are." } },
+    }, {
+        { "header", "Glows" },
+        { "check", { key = "showHover", label = "Mouseover glow",
+            tip = "The bar of the enemy under your mouse in the world gets the white glow." } },
+        { "check", { key = "showFocus", label = "Focus glow", tip = "Your focus's bar gets the gold glow." } },
+        { "check", { key = "lowHealthGlow", label = "Low health pulse",
+            tip = "An enemy's bar pulses red while its health is under the Low health value." } },
+        { "slider", { key = "lowHealth", label = "Low health", min = 0.05, max = 0.5, step = 0.05, format = Percent,
+            when = On("lowHealthGlow"), tip = "Under how much health a bar pulses. Blizzard counts 20% as low." } },
+    } },
+    { "Enemy info", {
+        { "header", "On the bar" },
+        { "check", { key = "showInfo", label = "Second line",
+            tip = "A line under the name: level, creature type, class and health." } },
+        { "check", { key = "showTargetOf", label = "Enemy's target",
+            tip = "Who each enemy is attacking, at the right end of its bar (crossed swords when it's you)." } },
+        { "check", { key = "showClassification", label = "Elite and rare icons", tip = "The dragon icon before the name of elites and rares." } },
+        { "check", { key = "showLevel", label = "Level before the name",
+            tip = "The level before the name, in its difficulty color. The second line shows it too." } },
+        { "dropdown", { key = "healthText", label = "Health text", choices = HEALTH_TEXTS,
+            tip = "Health on the name line: numbers, percent or both. The second line shows health too." } },
+    }, {
+        { "header", "Raid marker" },
+        { "dropdown", { key = "markerPosition", label = "Raid marker", choices = MARKER_PLACES,
+            tip = "Where each bar shows its enemy's raid marker (skull, cross, ...)." } },
+        { "slider", { key = "markerSize", label = "Marker size", min = 10, max = 40, step = 1,
+            when = function() return ns.db.markerPosition ~= "NONE" end, tip = "The size of the raid marker." } },
+    } },
+}
+
+local MAKERS = { check = NewCheckbox, slider = NewSlider, dropdown = NewDropdown, swatch = NewSwatch }
+local HEIGHTS = { header = 24, check = 22, slider = 40, dropdown = 42, swatch = 22 }
+local ROW_GAP = 4
+
+-- A page's two columns; returns the page and the keys on it (for Defaults).
+local function BuildPage(parent, columns)
+    local page = CreateFrame("Frame", nil, parent)
+    page:SetAllPoints()
+    page:Hide()
+    local keys = {}
+    for c, column in ipairs(columns) do
+        local x, y, swatchTop = (c - 1) * (COLUMN + COLUMN_GAP), 0, nil
+        for i, item in ipairs(column) do
+            local kind, spec = item[1], item[2]
+            local widget
+            if kind == "header" then
+                widget = NewHeader(page, spec)
+                if i > 1 then y = y - 8 end
+            else
+                widget = MAKERS[kind](page, spec)
+                keys[#keys + 1] = spec.key
             end
-            return false
+            if kind == "swatch" and spec.at then
+                swatchTop = spec.at == 1 and y or swatchTop
+                local top = swatchTop - (spec.at - 1) * (HEIGHTS.swatch + ROW_GAP)
+                widget:SetPoint("TOPLEFT", x, top)
+                local nextItem = column[i + 1]
+                if not (nextItem and nextItem[1] == "swatch" and nextItem[2].at) then
+                    -- after the last swatch of the set: room for the largest set (3)
+                    y = swatchTop - 3 * (HEIGHTS.swatch + ROW_GAP)
+                end
+            else
+                widget:SetPoint("TOPLEFT", x, y)
+                y = y - HEIGHTS[kind] - ROW_GAP
+            end
         end
     end
-
-    -- What's New and Test, left of Blizzard's Defaults button on these pages,
-    -- in its template and size. As the Defaults button's children they hide
-    -- with it while search results show. Left out if the header isn't as
-    -- expected (Test is then a row on the main page).
-    local list = SettingsPanel and SettingsPanel.Container and SettingsPanel.Container.SettingsList
-    local defaultsButton = list and list.Header and list.Header.DefaultsButton
-    if defaultsButton then
-        local function HeaderButton(text, onClick, rightOf)
-            local button = CreateFrame("Button", nil, nil, "UIPanelButtonTemplate")
-            button:SetParent(defaultsButton)
-            button:SetSize(96, 22)
-            button:SetPoint("RIGHT", rightOf, "LEFT", -2, 0)
-            button:SetText(text)
-            button:SetScript("OnClick", onClick)
-            button:Hide()
-            return button
-        end
-        local whatsNew = HeaderButton(GAMEMENU_NEW_BUTTON, ShowWhatsNew, defaultsButton)
-        local test = HeaderButton("Test", ToggleTest, whatsNew)
-        ns.OnTestToggled = function() test:SetText(ns.testing and "Stop" or "Test") end -- (Test.lua calls it)
-        EventRegistry:RegisterCallback("Settings.CategoryChanged", function(_, shown)
-            whatsNew:SetShown(pages[shown] == true)
-            test:SetShown(pages[shown] == true)
-        end, whatsNew)
-    end
-
-    -- Click to target and its warning are kept without rows (see ClickToTarget
-    -- in Core.lua). The warning has no callback: it only comes at a loading screen.
-    Register("giantPlates", "Click to target", OnClickToTargetChanged)
-    Register("warnOffscreen", "Warn when Show Offscreen Nameplates is on")
-
-    Header("When it shows")
-    Checkbox("showIdle", "Show enemies not in combat", Refresh,
-        "Also lists the enemies around you that aren't fighting yet, faded. Your target is listed either way.")
-    Checkbox("groupCombatOnly", "Only while your group is in combat", Layout,
-        "Shows the frames only while you or someone in your group is in combat.")
-    Checkbox("instancesOnly", "Only in dungeons and raids", function()
-        Refresh()
-        OnClickToTargetChanged()
-    end, "Enemy Frames only works in dungeons and raids (and on Retail in Delves). Anywhere else no frames show. The Test button still works.")
-    offscreen.showOffscreen = C_CVar.GetCVarBool(OFFSCREEN) or false
-    offscreenSetting = Settings.RegisterAddOnSetting(category, "EnemyFrames_showOffscreen", "showOffscreen", offscreen,
-        "boolean", UNIT_NAMEPLATES_SHOW_OFFSCREEN, false)
-    offscreenSetting:SetValueChangedCallback(function(_, on) C_CVar.SetCVar(OFFSCREEN, on and "1" or "0") end)
-    Settings.CreateCheckbox(category, offscreenSetting, "Blizzard's own setting, also in Options > Nameplates. "
-        .. "While it's on, enemies fighting you or your group keep their nameplate when they're behind you or off screen, "
-        .. "so they stay in the list. Recommended.")
-    Header("Sound")
-    local joinSound = Checkbox("joinSound", "Sound when an enemy joins", AndRedraw(),
-        "Plays a sound when a new enemy joins the fight you're in (once for a pull of several).")
-    Indent(Dropdown("joinSoundKit", "Sound", SOUNDS, OnSoundChanged, "The sound to play when an enemy joins the fight."),
-        joinSound, On("joinSound"))
-    -- Without the header's Test button, a row. No search tags (false): added
-    -- from addon code they'd be tainted, and the settings search reads every
-    -- row's, so Blizzard's actions in the results would be blocked.
-    if not defaultsButton then
-        layout:AddInitializer(CreateSettingsButtonInitializer("Preview frames", "Test", ToggleTest,
-            ("Shows %d sample frames in your current look, so you can see it and drag the grid by its title, until you press it again (a fight or a loading screen ends it too). Not in a fight."):format(#SAMPLE_ENEMIES),
-            false))
-    end
-
-    Page("Layout")
-    local function OnStyleChanged()
-        for _, parts in pairs(plateParts) do
-            if parts then SetPinned(parts, parts.pinned == true) end
-        end
-        UpdateSize()
-        UpdateDebuffLook()
-        ForEachListed(UpdateSlot)
-    end
-    Header("Size")
-    Dropdown("style", "Style", { { "BARS", "Bars" }, { "TOT", "Target of target" } }, OnStyleChanged,
-        "How each enemy looks: a bar like Blizzard's raid frames, or Blizzard's target of target frame with its portrait, health and power, the icons and cast bar to its right. Those frames are taller, so the list is too. Their health bar is always Blizzard's green.")
-    Slider("frameScale", "Scale", 0.5, 2, 0.05, "The size of the bars and everything on them.", UpdateScale,
-        FormatPercentageRounded)
-    Slider("barWidth", "Bar width", MIN_BAR_WIDTH, MAX_BAR_WIDTH, 2, "The width of each enemy's bar.")
-    Slider("barHeight", "Bar height", MIN_BAR_HEIGHT, MAX_BAR_HEIGHT, 1,
-        "The height of each enemy's bar. The icons next to it grow with it (see Icon size).", OnBarHeightChanged)
-    Header("Arrangement")
-    Slider("rows", "Rows", 1, MAX_ROWS, 1, "How many bars go down in each column before a new column starts.")
-    Dropdown("rowGrowth", "Bars grow", { { "DOWN", "Down" }, { "UP", "Up" } }, OnGrowthChanged,
-        "Which way new bars go in each column. With Up, the title is at the bottom.")
-    Dropdown("columnGrowth", "Columns grow", { { "RIGHT", "Right" }, { "LEFT", "Left" } }, OnGrowthChanged,
-        "Which way new columns go.")
-    Slider("spacing", "Spacing", 0, MAX_SPACING, 1, "The gap between bars.", Layout)
-    Header("Title")
-    Checkbox("showTitle", "Show title", Layout,
-        "Shows the \"Enemy\" title over the list. Hidden, it still shows while the Test preview runs, so you can drag the list.")
-    Checkbox("showCount", "Show enemy count", Layout, "Shows how many enemies are listed in the title, like \"Enemy (5)\".")
-    Checkbox("lockPosition", "Lock position", nil, "Keeps the list where it is: dragging its title doesn't move it.")
-
-    Page("Look")
-    Header("Bars")
-    Dropdown("barTexture", "Bar texture", BAR_TEXTURES, OnLookChanged,
-        "The texture of each enemy's bar: Blizzard's raid frame fill, flat, Blizzard's classic unit frame bar, or its skill bar.")
-    local barColor = Dropdown("barColor", "Bar color", BAR_COLORS, AndRedraw(OnLookChanged),
-        "The color of each enemy's bar: by whether it's hostile or neutral, class colors for enemy players (monsters keep the reaction colors), by health, or one color of your own. You pick the colors in the rows under this one.")
-    Indent(Swatch("barCustomColor", "Custom color", OnBarColorChanged, "The color of every bar, with Bar color on Custom color."),
-        barColor, BarColorIs("CUSTOM"))
-    Indent(Swatch("hostileColor", "Hostile color", OnBarColorChanged,
-        "The bar color of hostile enemies, with Bar color on Reaction (or Class color, for monsters)."), barColor,
-        BarColorIs("REACTION", "CLASS"))
-    Indent(Swatch("neutralColor", "Neutral color", OnBarColorChanged,
-        "The bar color of neutral enemies (the ones that don't attack first), with Bar color on Reaction (or Class color, for monsters)."),
-        barColor, BarColorIs("REACTION", "CLASS"))
-    Indent(Swatch("healthFullColor", "Full health color", OnBarColorChanged,
-        "The bar color at full health, with Bar color on By health. It turns into the half health color as the health goes down."),
-        barColor, BarColorIs("HEALTH"))
-    Indent(Swatch("healthHalfColor", "Half health color", OnBarColorChanged,
-        "The bar color at half health, with Bar color on By health. Under half it turns into the low health color."),
-        barColor, BarColorIs("HEALTH"))
-    Indent(Swatch("healthLowColor", "Low health color", OnBarColorChanged,
-        "The bar color with almost no health left, with Bar color on By health."), barColor, BarColorIs("HEALTH"))
-    Slider("backgroundAlpha", "Background opacity", 0, 1, 0.05,
-        "How solid the dark background behind each bar is. Under 100% the world shows through.", OnLookChanged,
-        FormatPercentageRounded)
-    Header("Text")
-    Dropdown("font", "Font", FONTS, OnLookChanged,
-        "The font of the names, who they're attacking, the level and the health text. Blizzard's other fonts have no Korean or Chinese letters: with those languages the names keep Blizzard's font.")
-    Slider("textSize", "Text size", 8, 18, 1, "The size of the names, who they're attacking and the level.",
-        OnLookChanged)
-    Dropdown("textOutline", "Text outline", OUTLINES, OnLookChanged,
-        "An outline around the bars' texts, easier to read over bright colors.")
-
-    Page("Debuffs and Buffs")
-    Header("Debuffs and buffs")
-    local debuffs = Checkbox("showDebuffs", "Show debuffs", AndRedraw(OnAurasChanged),
-        "Shows debuffs on each enemy (as many as Debuffs shown) to the right of its bar, with the time left: yours, or everyone's (see Debuffs from).")
-    Indent(Slider("maxDebuffs", "Debuffs shown", 1, MAX_DEBUFFS, 1, "How many debuffs each enemy shows at most.",
-        OnDebuffCountChanged), debuffs, On("showDebuffs"))
-    Indent(Dropdown("debuffsFrom", "Debuffs from", { { "MINE", "Only you" }, { "ANY", "Anyone" } }, OnAurasChanged,
-        "Whose debuffs each frame shows: only yours, or everyone's (other players' debuffs too). Crowd control shows on its own while Show crowd control is on."),
-        debuffs, On("showDebuffs"))
-    Checkbox("showDispellable", "Show buffs you can dispel", OnAurasChanged,
-        "Shows the enemy's buffs you or your group can dispel (enrages too), after your debuffs.")
-    Header("Icons")
-    Slider("iconSize", "Icon size", 0.5, 1.5, 0.05,
-        "The size of the debuff and buff icons, against the bar's height (100% is as tall as the bar). Rows move apart for icons taller than the bar.",
-        OnBarHeightChanged, FormatPercentageRounded)
-    local timers = Checkbox("showTimer", "Show timers", AndRedraw(UpdateDebuffLook), "Shows the time left on each debuff and buff icon.")
-    Indent(Slider("timerSize", "Timer size", 0.5, 1.5, 0.1, "The size of the time left on the icons.", UpdateDebuffLook,
-        FormatPercentageRounded), timers, On("showTimer"))
-    Checkbox("showSwipe", "Show cooldown swipe", UpdateDebuffLook,
-        "Shows the dark sweep over each debuff and buff icon as its time runs out.")
-    Header("Crowd control")
-    local cc = Checkbox("showCC", "Show crowd control", AndRedraw(OnAurasChanged),
-        "Shows crowd control from players and their pets on each enemy (sheep, saps, fears, stuns, ...) as a blue bar over its bar, like a cast bar, with the spell, its icon and the time left. With the next setting on, only crowd control that breaks on damage covers the bar; the rest shows as an icon left of it.")
-    Indent(Checkbox("ccBreakableOnly", "Only breakable crowd control covers the bar", OnAurasChanged,
-        "Only crowd control that breaks when the enemy takes damage (sheep, sap, fear, ...) covers its bar, so you know not to hit it. Other crowd control, like stuns, shows as an icon left of the bar, so you still see its health."),
-        cc, On("showCC"))
-
-    Page("Cast Bars")
-    local casts = Checkbox("showCasts", "Show cast bars", AndRedraw(OnCastChanged),
-        "Shows what each enemy is casting, like its nameplate's cast bar: yellow for a cast, green for a channel, gray with a shield when it can't be interrupted, red when it's interrupted.")
-    local function UnderCasts(row) Indent(row, casts, On("showCasts")) end
-    UnderCasts(Dropdown("castPosition", "Cast bar position", CAST_PLACES, OnCastChanged,
-        "Where the cast bar goes: over the bar (it covers the name while the enemy casts), or under the bar (the bars move apart to make room). In the Target of target style, over the bar is right of the frame, under its icons."))
-    UnderCasts(Slider("castHeight", "Cast bar height", MIN_CAST_HEIGHT, MAX_CAST_HEIGHT, 1,
-        "The height of the cast bar under the bar (over the bar it's as tall as the bar).", OnCastChanged))
-    UnderCasts(Checkbox("castText", "Show spell name", OnCastChanged, "Shows the spell's name on the cast bar."))
-    UnderCasts(Checkbox("castIcon", "Show spell icon", OnCastChanged,
-        "Shows the spell's icon at the left of the cast bar (Blizzard's shield instead when it can't be interrupted)."))
-    UnderCasts(Checkbox("castFlash", "Flash interruptible casts", OnCastChanged,
-        "Makes the cast bar glow while the enemy's cast can be interrupted."))
-    UnderCasts(Checkbox("castOnlyInterruptible", "Only interruptible casts", OnCastChanged,
-        "Shows only the casts that can be interrupted."))
-
-    Page("Aggro")
-    Dropdown("aggroStyle", "Aggro highlight", AGGRO_STYLES, OnAggroChanged,
-        "How a bar shows that its enemy is attacking you (or isn't, with Highlight set to loose enemies). In the Target of target style the border, raid frame border, corner marks and side stripe are that frame's own glow, like Blizzard's.")
-    Dropdown("aggroOn", "Highlight", { { "YOU", "Enemies attacking you" }, { "LOOSE", "Enemies not attacking you" },
-        { "AUTO", "By your role" } }, OnAggroChanged,
-        "Mark the enemies on you, or the loose ones (attacking someone else or no one) for a tank to pick up. By your role marks the loose ones while you're a tank (the tank role, or a tank stance or form) and the ones on you otherwise.")
-    Swatch("highlightColor", "Highlight color", OnHighlightColorChanged, "The aggro highlight's color.")
-    Slider("aggroSize", "Highlight thickness", MIN_AGGRO_SIZE, MAX_AGGRO_SIZE, 1,
-        "How thick the border, corner marks and side stripe are.", OnAggroChanged)
-
-    Page("Enemy Info")
-    Checkbox("showTargetOf", "Show enemy's target", OnInfoChanged,
-        "Shows who each enemy is attacking (its target), at the right end of its bar, in class colors.")
-    Dropdown("healthText", "Health text", HEALTH_TEXTS, function()
-        for _, slot in ipairs(byIndex) do PlaceName(slot) end -- the room it takes
-        OnInfoChanged()
-    end, "Shows each enemy's health like Blizzard's Status Text option: as numbers (health / max health), as a percentage, or both. On a bar it's before who it's attacking, and the name gets shorter for it; in the Target of target style it's on the health bar.")
-    local lowGlow = Checkbox("lowHealthGlow", "Low health glow", AndRedraw(OnInfoChanged),
-        "Makes an enemy's bar pulse red, like Blizzard's low health warning, while its health is under the Low health percent, so you see which ones are about to die.")
-    Indent(Slider("lowHealth", "Low health", 0.05, 0.5, 0.05,
-        "Under how much health an enemy's bar glows. Blizzard counts 20% as low health.", OnInfoChanged,
-        FormatPercentageRounded), lowGlow, On("lowHealthGlow"))
-    Checkbox("showFocus", "Show focus border", OnInfoChanged, "Gives your focus's bar a gold border.")
-    Checkbox("showHover", "Show mouseover border", UpdateHover,
-        "Gives the bar of the enemy under your mouse in the world the white target border, like Blizzard's nameplates do, so you see which enemy your mouseover keys will hit.")
-    Checkbox("showClassification", "Show elite and rare icons", OnInfoChanged,
-        "Shows Blizzard's icons before the name of elites (gold dragon), rare elites (silver dragon) and rares (star).")
-    Checkbox("showLevel", "Show level", OnInfoChanged,
-        "Shows each enemy's level before its name, in Blizzard's color for how hard it is for you. Bosses are ??.")
-    local marker = Dropdown("markerPosition", "Raid marker", MARKER_PLACES, AndRedraw(OnMarkerChanged),
-        "Where each bar shows its enemy's raid marker (skull, cross, ...).")
-    Indent(Slider("markerSize", "Raid marker size", MIN_MARKER_SIZE, MAX_MARKER_SIZE, 1, "The size of the raid marker.",
-        OnMarkerChanged), marker, function() return ns.db.markerPosition ~= "NONE" end)
-
-    Page("Beta")
-    Checkbox("castersFirst", "Casters move to the top (Beta)", nil,
-        "An enemy that starts casting moves to the top of the list, so the casters are in one place. While your mouse is over the list it waits until the mouse leaves, so a bar doesn't move under your click. Every cast counts, also ones that can't be interrupted.")
-    local ownList = Checkbox("castersOwnList", "Casters in their own list (Beta)", AndRedraw(Layout),
-        "An enemy that casts goes to a list of its own, titled Casters, and stays there until it leaves the fight. While your mouse is over the lists it waits until the mouse leaves, so a bar doesn't move under your click.")
-    Indent(Dropdown("castersPlace", "Casters list (Beta)", { { "NEXT", "Next to the list" }, { "MOVABLE", "Movable" } }, Layout,
-        "Where the Casters list goes: next to the main list (it moves with it), or on a spot of its own you drag by its title."),
-        ownList, On("castersOwnList"))
-    Checkbox("hideMinor", "Hide minor enemies (Beta)", function()
-        Refresh()
-        UpdateAllClickAreas() -- (in a fight they wait for it to end)
-    end, "Leaves minor enemies out of the list: the weak ones the game calls Minor in Options > Nameplates (totems aren't minor). They get no bar and keep their own nameplates.")
-    Checkbox("threatWarning", "Threat warning (Beta)", OnAggroChanged,
-        "A yellow mark (orange with a yellow highlight) one step before an enemy changes target: with Highlight on loose enemies, on enemies attacking you that someone is about to take; with Highlight on enemies attacking you, on enemies you're about to pull. It's drawn in the Aggro highlight's style.")
-    local quest = Checkbox("questColor", "Color quest enemies (Beta)", AndRedraw(function()
-        ForEachListed(UpdateLook)
-        if ns.testing then ShowSamples() end
-    end), "Colors the bars of enemies that are part of a quest you have in the quest colors (orange, neutral ones a lighter orange), with Bar color on Reaction or Class color.")
-    -- Shown while Color quest enemies is on, grayed out with a Bar color that doesn't use them.
-    Indent(Swatch("questHostileColor", "Quest enemy color (Beta)", OnBarColorChanged,
-        "The bar color of hostile enemies that are part of a quest of yours, with Color quest enemies on.",
-        BarColorIs("REACTION", "CLASS"), "barColor"), quest, On("questColor"))
-    Indent(Swatch("questNeutralColor", "Neutral quest enemy color (Beta)", OnBarColorChanged,
-        "The bar color of neutral enemies that are part of a quest of yours, with Color quest enemies on.",
-        BarColorIs("REACTION", "CLASS"), "barColor"), quest, On("questColor"))
-    -- No copy of Blizzard's Show Offscreen Nameplates checkbox: a CVar setting
-    -- can be registered only once, and Blizzard's Nameplates page does it.
-
-    -- The sub-pages come with it.
-    Settings.RegisterAddOnCategory(main)
+    return page, keys
 end
 
-ns.RegisterSettings, ns.OnAggroChanged, ns.UpdateOffscreenRow = RegisterSettings, OnAggroChanged, UpdateOffscreenRow
+---------------------------------------------------------------------------
+-- The window
+---------------------------------------------------------------------------
+
+local window
+
+local function BuildWindow()
+    local _, screenHeight = GetPhysicalScreenSize()
+    PX = 768 / screenHeight / UIParent:GetEffectiveScale()
+
+    window = CreateFrame("Frame", "EnemyFramesKronosSettings", UIParent)
+    window:SetSize(WIDTH, HEIGHT)
+    window:SetPoint("CENTER", 0, 40)
+    window:SetFrameStrata("DIALOG")
+    window:SetToplevel(true)
+    window:SetClampedToScreen(true)
+    window:SetMovable(true)
+    window:EnableMouse(true)
+    window:Hide()
+    tinsert(UISpecialFrames, "EnemyFramesKronosSettings") -- Escape closes it
+    Framed(window, LOOK.panel)
+    local shadow = NewGlow(window, window, 0, 0, 0, 0.6, 22, true)
+    shadow:SetFrameLevel(math.max(0, window:GetFrameLevel() - 1))
+
+    -- Sidebar: tabs, and Test and Defaults at its foot.
+    local sidebar = CreateFrame("Frame", nil, window)
+    sidebar:SetPoint("TOPLEFT", PX, -PX)
+    sidebar:SetPoint("BOTTOMLEFT", PX, PX)
+    sidebar:SetWidth(SIDEBAR)
+    Fill(sidebar, LOOK.sidebar):SetAllPoints()
+    local divider = Fill(sidebar, LOOK.edge, "BORDER")
+    divider:SetWidth(PX)
+    divider:SetPoint("TOPRIGHT")
+    divider:SetPoint("BOTTOMRIGHT")
+
+    -- Title: dragging it moves the window.
+    local drag = CreateFrame("Frame", nil, window)
+    drag:SetPoint("TOPLEFT", PX, -PX)
+    drag:SetPoint("TOPRIGHT", -PX, -PX)
+    drag:SetHeight(HEADER)
+    drag:EnableMouse(true)
+    drag:RegisterForDrag("LeftButton")
+    drag:SetScript("OnDragStart", function() window:StartMoving() end)
+    drag:SetScript("OnDragStop", function() window:StopMovingOrSizing() end)
+    local name = Text(drag, "GameFontNormal", LOOK.accent, 15)
+    name:SetPoint("TOPLEFT", 16, -14)
+    name:SetText("Enemy Frames")
+    local sub = Text(drag, "GameFontHighlight", LOOK.muted, 10)
+    sub:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
+    sub:SetText("Kronos")
+
+    local close = CreateFrame("Button", nil, window)
+    close:SetSize(26, 26)
+    close:SetPoint("TOPRIGHT", -8, -8)
+    local x = close:CreateTexture(nil, "OVERLAY")
+    x:SetTexture(MEDIA .. "ui_close")
+    x:SetAllPoints()
+    Color(x, LOOK.muted)
+    close:SetScript("OnEnter", function() Color(x, LOOK.bright) end)
+    close:SetScript("OnLeave", function() Color(x, LOOK.muted) end)
+    close:SetScript("OnClick", function() window:Hide() end)
+
+    -- Pages, and the help line under them.
+    local content = CreateFrame("Frame", nil, window)
+    content:SetPoint("TOPLEFT", SIDEBAR + PAD, -HEADER - 8)
+    content:SetPoint("BOTTOMRIGHT", -PAD, FOOTER)
+    local helpLine = Fill(window, LOOK.edge, "BORDER")
+    helpLine:SetHeight(PX)
+    helpLine:SetPoint("BOTTOMLEFT", SIDEBAR + PX, FOOTER - 6)
+    helpLine:SetPoint("BOTTOMRIGHT", -PX, FOOTER - 6)
+    local help = Text(window, "GameFontHighlight", LOOK.muted, 11)
+    help:SetPoint("BOTTOMLEFT", SIDEBAR + PAD, 8)
+    help:SetPoint("BOTTOMRIGHT", -PAD, 8)
+    help:SetHeight(FOOTER - 16)
+    help:SetJustifyV("MIDDLE")
+    help:SetWordWrap(true)
+    local IDLE_HELP = "Point at a setting to see what it does. Changes show at once; Test shows sample frames."
+    help:SetText(IDLE_HELP)
+    Help = function(tip)
+        help:SetText(tip or IDLE_HELP)
+        Color(help, tip and LOOK.text or LOOK.muted)
+    end
+
+    local tabs, pages, pageKeys, current = {}, {}, {}, nil
+    local function Select(i)
+        current = i
+        CloseMenu()
+        for j, tab in ipairs(tabs) do
+            local on = j == i
+            pages[j]:SetShown(on)
+            tab.bar:SetShown(on)
+            tab.glow:SetShown(on)
+            tab.selected:SetShown(on)
+            Color(tab.label, on and LOOK.bright or LOOK.text)
+        end
+    end
+    for i, def in ipairs(PAGES) do
+        pages[i], pageKeys[i] = BuildPage(content, { def[2], def[3] })
+        local tab = CreateFrame("Button", nil, sidebar)
+        tab:SetSize(SIDEBAR - PX, 26)
+        tab:SetPoint("TOPLEFT", 0, -HEADER - 10 - (i - 1) * 27)
+        tab.selected = Fill(tab, { 1, 1, 1, 0.05 }, "ARTWORK")
+        tab.selected:SetAllPoints()
+        tab.hover = Fill(tab, { 1, 1, 1, 0.03 }, "ARTWORK", 1)
+        tab.hover:SetAllPoints()
+        tab.hover:Hide()
+        tab.bar = Fill(tab, LOOK.accent, "OVERLAY")
+        tab.bar:SetWidth(2)
+        tab.bar:SetPoint("TOPLEFT", 0, -4)
+        tab.bar:SetPoint("BOTTOMLEFT", 0, 4)
+        local barFrame = CreateFrame("Frame", nil, tab)
+        barFrame:SetAllPoints(tab.bar)
+        tab.glow = NewGlow(tab, barFrame, LOOK.accent[1], LOOK.accent[2], LOOK.accent[3], 0.35, 6, true)
+        tab.label = Text(tab, "GameFontHighlight", LOOK.text, 12)
+        tab.label:SetPoint("LEFT", 16, 0)
+        tab.label:SetText(def[1])
+        tab:SetScript("OnEnter", function(self) self.hover:Show() end)
+        tab:SetScript("OnLeave", function(self) self.hover:Hide() end)
+        tab:SetScript("OnClick", function()
+            Click("IG_CHARACTER_INFO_TAB")
+            Select(i)
+        end)
+        tabs[i] = tab
+    end
+
+    -- A button in the addon's look: dark field, accent text under the mouse.
+    local function Button(text, onClick)
+        local button = CreateFrame("Button", nil, sidebar)
+        button:SetSize(SIDEBAR - 2 * 14, 22)
+        local fill = Framed(button, LOOK.field)
+        local label = Text(button, "GameFontHighlight", LOOK.text, 12)
+        label:SetPoint("CENTER")
+        label:SetJustifyH("CENTER")
+        button.label = label
+        button:SetScript("OnEnter", function()
+            Color(fill, LOOK.fieldHover)
+            Color(label, LOOK.accent)
+        end)
+        button:SetScript("OnLeave", function()
+            Color(fill, LOOK.field)
+            Color(label, LOOK.text)
+        end)
+        button:SetScript("OnClick", onClick)
+        function button:SetLabel(t) label:SetText(t) end
+        label:SetText(text)
+        return button
+    end
+
+    -- Defaults: the current page's settings back to their defaults, after a
+    -- second click within a few seconds (no popup box).
+    local armed
+    local reset
+    reset = Button("Defaults", function()
+        if not armed then
+            armed = GetTime()
+            reset:SetLabel("Click again")
+            C_Timer.After(3, function()
+                if armed and GetTime() - armed >= 2.9 then
+                    armed = nil
+                    reset:SetLabel("Defaults")
+                end
+            end)
+            return
+        end
+        armed = nil
+        reset:SetLabel("Defaults")
+        local scaled = false
+        for _, key in ipairs(pageKeys[current]) do
+            ns.db[key] = defaults[key]
+            if key == "frameScale" then scaled = true end
+        end
+        if scaled then UpdateScale() end
+        ApplyListed()
+        RefreshAll()
+    end)
+    reset:SetPoint("BOTTOMLEFT", 14, 12)
+
+    local test = Button("Test", function()
+        if ns.ToggleTest then ns.ToggleTest() end
+    end)
+    test:SetPoint("BOTTOM", reset, "TOP", 0, 6)
+    ns.OnTestToggled = function() test:SetLabel(ns.testing and "Stop test" or "Test") end -- (Test.lua calls it)
+    ns.OnTestToggled()
+
+    window:SetScript("OnShow", function()
+        RefreshAll()
+        ns.OnTestToggled()
+    end)
+    window:SetScript("OnHide", function()
+        CloseMenu()
+        Help(nil)
+    end)
+    Select(1)
+end
+
+local function ToggleSettings()
+    if not window then BuildWindow() end
+    window:SetShown(not window:IsShown())
+end
+
+-- The entry under Interface > AddOns: a button that opens the window.
+local function RegisterSettings()
+    if not InterfaceOptions_AddCategory then return end
+    local entry = CreateFrame("Frame")
+    entry.name = "Enemy Frames (Kronos)"
+    local title = entry:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("Enemy Frames (Kronos)")
+    local note = entry:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    note:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    note:SetText("The settings have their own window. You can also open it with /efk.")
+    local open = CreateFrame("Button", nil, entry, "UIPanelButtonTemplate")
+    open:SetSize(160, 24)
+    open:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -12)
+    open:SetText("Open settings")
+    open:SetScript("OnClick", function()
+        if InterfaceOptionsFrame then HideUIPanel(InterfaceOptionsFrame) end
+        if GameMenuFrame then HideUIPanel(GameMenuFrame) end
+        if not window then BuildWindow() end
+        window:Show()
+    end)
+    InterfaceOptions_AddCategory(entry)
+end
+
+ns.RegisterSettings, ns.ToggleSettings, ns.ApplyAllSettings = RegisterSettings, ToggleSettings, ApplyAll

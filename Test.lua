@@ -1,7 +1,8 @@
 -- Test mode: sample frames of the addon's own, not enemies, in the current
 -- look, so you can judge it (and drag the list) without pulling mobs. They
 -- lose and gain health, switch targets, and two of them cast over and over.
--- /efk test turns them on and off (/efk test still: nothing moves or casts);
+-- /efk test turns them on and off (/efk test still: nothing moves or casts;
+-- /efk alone opens the settings window, Settings.lua);
 -- a fight or a loading screen ends them.
 -- They also show debuffs (with stacks and the time left), buffs you can
 -- dispel, crowd control over the bar (Polymorph, Freezing Trap) and a stun
@@ -211,6 +212,7 @@ local function EndTest()
         HideCast(sample)
     end
     Layout()
+    if ns.OnTestToggled then ns.OnTestToggled() end -- (the settings window's Test button)
 end
 
 -- Not in a fight (the frames can't be moved then).
@@ -228,6 +230,7 @@ local function StartTest(frozen)
     nextMove = GetTime() + MOVE_SECONDS
     ticker:Show()
     Layout()
+    if ns.OnTestToggled then ns.OnTestToggled() end
 end
 
 local function ToggleTest(frozen)
@@ -243,7 +246,10 @@ SlashCmdList.ENEMYFRAMESKRONOS = function(msg)
         ToggleTest(true)
     elseif msg == "auras" and ns.PrintAuras then
         ns.PrintAuras()
+    elseif (msg == "" or msg == "config" or msg == "options") and ns.ToggleSettings then
+        ns.ToggleSettings()
     else
+        print("|cffff5e00Enemy Frames|r: /efk - the settings window, open or closed")
         print("|cffff5e00Enemy Frames|r: /efk test - sample frames with casts and debuffs, on or off")
         print("|cffff5e00Enemy Frames|r: /efk test still - the same, standing still and not casting")
         print("|cffff5e00Enemy Frames|r: /efk auras - your target's auras as the game gives them (to check timers)")

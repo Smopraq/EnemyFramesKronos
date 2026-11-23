@@ -19,4 +19,5 @@ Auras.lua
 List.lua
 Test.lua
 Kronos.lua
+Settings.lua
 EnemyFrames.lua
