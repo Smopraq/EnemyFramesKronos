@@ -729,7 +729,11 @@ local function BuildWindow()
     sub:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
     sub:SetText("Kronos")
 
-    local close = CreateFrame("Button", nil, window)
+    -- A child of the title's drag area, so it's above it and gets the click
+    -- (as siblings at the same frame level the drag area could take it).
+    local close = CreateFrame("Button", nil, drag)
+    close:SetFrameLevel(drag:GetFrameLevel() + 2)
+    close:RegisterForClicks("LeftButtonUp")
     close:SetSize(26, 26)
     close:SetPoint("TOPRIGHT", -8, -8)
     local x = close:CreateTexture(nil, "OVERLAY")
