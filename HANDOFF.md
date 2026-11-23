@@ -53,3 +53,25 @@ Plan doc: https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
 - /efk test(+still) show sample auras; /efk auras prints the target's raw aura data
   (use it to check what HermesProxy sends: spell IDs, durations, caster).
 - Not verified in game yet. OTHER_CC_IDS were written from memory.
+
+## Phase 4 verified (2026-11-23), tag rollback/2026-11-22-18
+- L's screenshots of /efk test and /efk test still: OK. Polish after review:
+  seconds round up (no "0"), softer dispel-type glow (3px, 0.7).
+- /efk auras in a real fight: UnitAura gives real spell IDs, durations and
+  caster="player" on enemy nameplates (Kronos + HermesProxy). The duration
+  library is only a fallback.
+
+## Next: Phase 5, settings panel (L said yes, 2026-11-23)
+- Settings.lua (12.x Settings.* API) is not in the TOC; needs a rewrite for
+  1.14.2 (InterfaceOptions_AddCategory + Blizzard templates, or own widgets).
+  Kronos.lua stubs RegisterSettings/RetryDebuffLook; UpdateSize/OnAggroChanged
+  are the hooks a setting change calls. Smaller panel than the original is fine.
+- Settings that exist (Core.lua defaults): layout (scale, rows, spacing,
+  growth, lock, title), bars (texture, colors, font, outline, info line),
+  highlight (aggroStyle/aggroOn), casts (showCasts, castPosition TOP/BELOW,
+  icon, text, flash, only interruptible, casters list), auras (showDebuffs,
+  debuffsFrom, maxDebuffs, showDispellable, iconSize, showTimer, timerSize,
+  showSwipe, showCC, ccBreakableOnly). A "cast bar under the bar" option was
+  promised to L for Phase 5.
+- Open choice for L: Blizzard-template panel (quick, consistent) vs own
+  dark, soft-styled widgets (matches the addon's look, more work).
