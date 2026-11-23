@@ -341,10 +341,10 @@ do
     local sorter = CreateFrame("Frame")
     sorter:SetScript("OnUpdate", function()
         if not RC or ns.testing or #listed < 2 or InCombatLockdown() then return end
-        if ns.RosterActive and ns.RosterActive() then return end -- (the roster fixes the order)
         local now = GetTime()
         if now < nextSort then return end
         nextSort = now + SORT_EVERY
+        if ns.RosterActive and ns.RosterActive() then return end -- (the roster fixes the order)
         if grid:IsMouseOver() then return end
         local keys, place = {}, {}
         for i, slot in ipairs(listed) do
