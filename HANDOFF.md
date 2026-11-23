@@ -1,139 +1,151 @@
-# EnemyFramesKronos handoff (2026-11-22)
+# EnemyFramesKronos handoff (2026-11-23)
 
-Port of Enemy Frames 1.4.0 (retail 12.x, "Midnight" secret-value API) to the
-1.14.2 Classic Era client on a 1.12.1 server (Kronos, through HermesProxy).
-Original, untouched: `..\EnemyFrames` (keep it disabled in game).
-Plan doc: https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
+Port of Enemy Frames 1.4.0 (retail 12.x) to the 1.14.2 Classic Era client
+(build 42597) on Kronos (1.12.1 server, build 5875) through jimsproxy
+(HermesProxy fork, F:\WOW1142-2\Hermes, v5.2.3-beta.2).
+Addon folder: F:\WOW1142-2\World of Warcraft\_classic_era_\Interface\AddOns\EnemyFramesKronos
+(git repo, branch main). Original, untouched: ..\EnemyFrames (keep disabled).
+Plan doc (older): https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
+Latest tag: rollback/2026-11-23-14 (commit 389a1d3). Full history in git log.
 
-## State (tag rollback/2026-11-22-15)
-- Loads with no errors in game (L verified via BugSack). Bars per nameplate
-  enemy in combat or targeted; health, elite icon, raid marker, enemy's
-  target (crossed swords icon when it's you), soft glows: blue target, gold
-  focus, white mouseover, red aggro (style SOFT).
-- Casts: 1.14.2 gives cast info only for the player. Enemy casts come from
-  embedded LibClassicCasterino (libs\, copied from Kui_Nameplates\lib; no
-  license file there, unverified). Bar counts seconds from cast start (game
-  ms overflowed single precision -> choppy). Countdown right, outlined text.
-- Two-line bar: name/target on top; level (difficulty color, +elite),
-  creature type, class (class color), health (MobHealth3's RealMobHealth
-  bridge, else percent) below. Bar width must stay 150 (L's rule).
-- `/efk test`: sample frames with looping casts (Test.lua, no auras yet).
-- Not done: Phase 4 auras (debuff grid with durations, crowd control bars:
-  plan = LibClassicDurations from Kui_Nameplates\lib), Phase 5 settings
-  panel (smaller is fine), WhatsNew.
+## Next step (agreed with L)
+Build a **BG roster** for battlegrounds: every enemy player from the
+scoreboard (GetBattlefieldScore, RequestBattlefieldScoreData,
+UPDATE_BATTLEFIELD_SCORE; faction vs UnitFactionGroup("player")) gets a
+fixed row for the match: name in class color, dimmed while not visible,
+live health/casts/auras when their nameplate exists. Every row has its own
+click spot ("/targetexact <name>", set out of combat), so clicks work
+mid-fight too (player names are unique). Unverified: that Kronos/jimsproxy
+fills the scoreboard with names. The proxy logs show MSG_PVP_LOG_DATA
+arriving (112x on 2026-11-20) but log only opcode+size, not contents.
+First in-game check: in a BG, `/dump GetBattlefieldScore(1)`.
+Size: medium-large; show L a short plan first.
 
-- Since -12: own shaded cast fill (media\cast_fill.tga), opaque cast backing,
-  aggro and interrupt glows drawn inside the bar, outlined text, darker
-  neutral yellow, idle enemies' text not faded, `/efk test still`.
-- List.lua keeps no room for debuff/CC icons until `ns.aurasPorted` is true:
-  Phase 4 must set it (Auras.lua), or icons won't get their space.
+## Open items (in this order)
+1. BG roster (above). First step: the /dump check in a battleground.
+2. L to confirm in game: right-click marker menu; closest-first sorting;
+   in-combat clicks with several differently named mobs (gray bars only
+   for mid-fight newcomers).
+3. Idle enemies' bars should look faded (UpdateFade); in one screenshot
+   they looked bright. Unchecked.
 
-## Key facts
-- Probe results: WTF\Account\JOOPSTRA\SavedVariables\EFProbe.lua. Only 3 of
-  the original's 26 atlases exist in 1.14.2; the original has NO media folder,
-  its look is retail atlases -> parity means recreating textures as our own
-  TGAs (see media\glow_*.tga and the generator approach: 32-bit TGA, white +
-  alpha, tinted with SetVertexColor).
-- New texture files need a full client restart, not /reload.
-- L wants "amazing, not good": premium visuals, no hard boxes. Reference:
-  retail Enemy Frames screenshot (full-height textured cast fills with big
-  icons, debuff grid with big yellow outlined durations).
-- Verify: luajit syntax check + stubbed harnesses (scratchpad, not durable:
-  rebuild if needed). Commit + tag rollback/<date>-<n> after each change.
+## Rollback tags 2026-11-23 (git checkout <tag> / git reset --hard <tag>)
+-1 Phase 4 handoff | -2 settings window | -3 handoff | -4 close X fix |
+-5 secure click buttons per nameplate (dead end) | -6 /efk clicks switch
+(removed in -10) | -7 GetCenter pcall | -8 unit watch (dead end) |
+-9 /targetexact by name | -10 switch removed | -11 gray names |
+-12 click spots + in-combat arranging | -13 closest first (LibRangeCheck) |
+-14 handoff | -15 this handoff.
 
-## Phase 4 (auras), first build
-- Auras.lua: own icons from UnitAura (no aura container in 1.14.2). Durations
-  from embedded LibClassicDurations (libs\, copied unchanged from Kui_Nameplates\lib;
-  no license file there, unverified) by spell ID or name. "Yours" = caster
-  "player" or your SPELL_AURA_* in the combat log (the server may not say who cast).
-- Crowd control by NAME (GetSpellInfo of ID lists in Auras.lua): breakable covers
-  the bar (blue cast-bar look, spell + enemy name, seconds); stuns/silences = icon
-  left of the bar. Dispellable buffs: Magic + Frenzy/Enrage by name, soft type glow.
-- Cast bar (and CC bar) show the enemy name small under the spell (L agreed).
-- /efk test(+still) show sample auras; /efk auras prints the target's raw aura data
-  (use it to check what HermesProxy sends: spell IDs, durations, caster).
-- Not verified in game yet. OTHER_CC_IDS were written from memory.
+## Settings window (Settings.lua)
+Own widgets (no Blizzard templates): dark panel, 1-pixel black edges,
+soft shadow (ns.NewGlow), amber accent; checkbox, slider (wheel), dropdown
+(shared menu, click outside closes), color swatch (Blizzard ColorPickerFrame
+via OpenColorPicker, Cancel restores), help line at the bottom. Tabs:
+General (show idle enemies, only while group fights, only in instances,
+join sound), Layout (scale, bar height, bars per column, spacing, growth,
+title, count, lock), Look (texture, bar color + swatches per mode,
+background opacity, font, text size, outline), Cast bars (on, position
+over/under, height under, spell name, icon, glow, only interruptible),
+Auras (debuffs, from whom, count, dispellable, crowd control, breakable
+only, icon size, timers, timer size, swipe), Aggro & glows, Enemy info.
+Changes apply via ApplyAll (UpdateSize + UpdateSlot); Defaults = current
+tab, second click within 3 s. Left out on purpose: bar width, Target of
+target style, Beta options.
 
-## Phase 4 verified (2026-11-23), tag rollback/2026-11-22-18
-- L's screenshots of /efk test and /efk test still: OK. Polish after review:
-  seconds round up (no "0"), softer dispel-type glow (3px, 0.7).
-- /efk auras in a real fight: UnitAura gives real spell IDs, durations and
-  caster="player" on enemy nameplates (Kronos + HermesProxy). The duration
-  library is only a fallback.
+## What works now (L verified in game unless noted)
+- Bars per enemy nameplate: health, name, level/type/class line, health
+  numbers (MobHealth3 bridge), enemy's target, elite icon, raid marker, soft
+  glows (target blue, focus gold, mouseover white, aggro red), casts via
+  embedded LibClassicCasterino, debuffs/dispellable buffs/crowd control via
+  UnitAura (+ embedded LibClassicDurations fallback). `/efk test`, `/efk
+  test still`, `/efk auras`.
+- Settings window (Settings.lua), addon's own dark soft style, `/efk`,
+  Escape closes, Interface > AddOns entry. 7 tabs. Cast bar over/under the
+  bar option. Bar width fixed at 150 (no slider; L's rule).
+- Click a bar = `/targetexact <name>` (Targeting.lua). Works out of combat
+  and in combat (L). Right-click = own dark raid-marker menu (SetRaidTarget;
+  not yet confirmed by L).
+- Out of combat the list sorts closest first (embedded LibRangeCheck-2.0,
+  copied from RangeDisplay, public domain; 1 s, not while the mouse is over
+  the list). Not yet confirmed by L in game.
 
-## Next: Phase 5, settings panel (L said yes, 2026-11-23)
-- Settings.lua (12.x Settings.* API) is not in the TOC; needs a rewrite for
-  1.14.2 (InterfaceOptions_AddCategory + Blizzard templates, or own widgets).
-  Kronos.lua stubs RegisterSettings/RetryDebuffLook; UpdateSize/OnAggroChanged
-  are the hooks a setting change calls. Smaller panel than the original is fine.
-- Settings that exist (Core.lua defaults): layout (scale, rows, spacing,
-  growth, lock, title), bars (texture, colors, font, outline, info line),
-  highlight (aggroStyle/aggroOn), casts (showCasts, castPosition TOP/BELOW,
-  icon, text, flash, only interruptible, casters list), auras (showDebuffs,
-  debuffsFrom, maxDebuffs, showDispellable, iconSize, showTimer, timerSize,
-  showSwipe, showCC, ccBreakableOnly). A "cast bar under the bar" option was
-  promised to L for Phase 5.
-- Open choice for L: Blizzard-template panel (quick, consistent) vs own
-  dark, soft-styled widgets (matches the addon's look, more work).
+## How clicking works (Targeting.lua + List.lua)
+- 40 SecureActionButtons = list SPOTS under header EnemyFramesKronosClicks
+  (positioned over the holder, out of combat only). type1 "macro",
+  macrotext "/targetexact <name>" set out of combat (PlaceButtons).
+- Bars stay insecure children of the grid, mouse off; buttons under them
+  take the clicks; button OnEnter shows the tooltip of button.slot.unit.
+- In combat (Arrange): each spot gets a bar with the name its button holds;
+  leftovers (names that joined mid-fight) go after them, name dimmed
+  (gray), click inactive until combat ends. Bars may swap rows in combat.
+- Spot(index) in List.lua: count-independent corner math shared by bars
+  and buttons (grid grows from GridCorner of the holder).
+- Header visibility via RegisterStateDriver: "show", "[combat] show; hide"
+  (testing / groupCombatOnly), or "hide" (not Active).
 
-## Phase 5 built (2026-11-23): settings window, own dark style (L's pick)
-- Settings.lua rewritten for 1.14.2 and added to the TOC (after Kronos.lua).
-  /efk (alone, or config/options) toggles the window; Escape closes it;
-  Interface > AddOns > "Enemy Frames (Kronos)" has an Open settings button.
-- Own widgets, no Blizzard templates in the window: dark panel, 1-pixel dark
-  edges, soft shadow (ns.NewGlow), amber accent. Checkbox, slider (wheel
-  works), dropdown (shared menu, click outside closes), color swatch
-  (Blizzard's ColorPickerFrame via OpenColorPicker; Cancel restores).
-  Help line at the bottom explains the setting under the mouse.
-- Tabs: General, Layout, Look, Cast bars (Position: over/under the bar =
-  the promised option), Auras, Aggro & glows, Enemy info. Dependent rows dim
-  while their parent is off; bar color swatches show only for the chosen mode.
-- Every change runs ApplyAll (UpdateSize + StyleAggro + UpdateSlot for listed
-  enemies + UpdateHover); colors run a lighter pass; scale runs UpdateScale.
-  Test samples update live. Sidebar has Test and Defaults (page only, needs
-  a second click within 3 s).
-- Left out on purpose: bar width (stays 150), Target of target style, Beta
-  options (casters lists, hide minor, threat warning, quest colors), click to
-  target. Their code is still in the port, untested on 1.14.2.
-- New textures media\ui_check/ui_arrow/ui_knob/ui_close.tga (generator:
-  tools\make_ui_tga.py). New files: full client restart, not /reload.
-- Verified: luajit syntax, stubbed harness (every slider/button/dropdown
-  option driven, swatch + cancel, Defaults, slash toggle; 0 errors). Not yet
-  seen in game. Commit c1d5f2a, tag rollback/2026-11-23-2.
-- L's first look: window OK; close X fixed (it sat under the title's drag
-  area; tag -4).
+## Hard limits found on 1.14.2 + Kronos (all tested, don't retry)
+- The client refuses nameplate unit tokens for targeting: a macro
+  `/target nameplate1` does nothing; secure buttons with unit=nameplateN
+  don't target. Macro conditions don't know them either:
+  SecureCmdOptionParse("[@nameplate1,exists] y; n") = "n" while
+  UnitExists("nameplate1") = true.
+- Same-name mobs: /targetexact always picks the closest one; no level
+  filter, clicking twice doesn't cycle. Tab cycles any enemy, not a chosen
+  one. Accepted by L.
+- Restricted (secure) code can't read anything insecure code knows in
+  combat (GetHandleFrame needs protected frames), has no UnitName.
+- Nameplates can't be measured: plate:GetCenter() -> "Can't measure
+  restricted regions" (so no screen-position sorting; caught with pcall).
+- Focus doesn't work (L: /focus then /target focus does nothing); Classic
+  Era has no native focus (added in 2.0).
+- No target-by-raid-marker command (checked SecureCmdList in 1.14.2 UI).
+- Addons can't read files at runtime (proxy logs can't feed the addon), and
+  there's no target-by-GUID API.
+- nameplateMaxDistance: `/console` does nothing; 20 -> 41 yd only via the
+  launcher's "Nameplates" client-modification switch. Beyond 41 needs a
+  client patch (like SuperWoW/nampower on 1.12.1, up to 200 yd). The server
+  allows long distances. L may ask Jim (jimsproxy author); jimsproxy source
+  is open (F:\VC\Projects\ChronicleCompanion\jimsproxy).
+- nameplateShowOffscreen CVar doesn't exist in 1.14.2.
+- Unit watch (RegisterUnitWatch) does see nameplate units (used briefly,
+  then dropped when targeting by token proved impossible).
 
-## CURRENT click design (2026-11-23, tag rollback/2026-11-23-13), supersedes below
-- In game: 1.14.2 refuses targeting via nameplate units (/target nameplate1
-  does nothing; [@nameplateN] conditions say "no"); nameplates can't be
-  measured (GetCenter -> "Can't measure restricted regions").
-- Targeting.lua: 40 SecureActionButtons = list SPOTS (header over the
-  holder), macro "/targetexact <name>" set out of combat. In combat bars move
-  to the spot whose button holds their name; leftovers go after, dimmed.
-  Spot() in List.lua = shared count-independent corner math.
-- Out of combat: closest first via embedded LibRangeCheck-2.0 (copied from
-  RangeDisplay, public domain), 1 s, not while the mouse is over the list.
-- Right-click: marker menu (SetRaidTarget). L confirmed clicks out of combat;
-  in-combat spot version and distance sort not yet confirmed in game.
-- L's rules: one step at a time in tests; no unrequested switches/fluff; no
-  dependencies on other addons (embed instead).
+## Reference material
+- 1.14.2 UI source dump: F:\VC\Projects\wowdev\incomplete 1.14.2 client\interface
+  (framexml: securetemplates.lua, restrictedframes.lua,
+  restrictedenvironment.lua, securestatedriver.lua, chatframe.lua,
+  uidropdownmenu.lua (OpenColorPicker), interfaceoptionsframe.lua).
+- Spy addon 1.2.1 (installed): sets /targetexact only out of combat in
+  PreClick; same limits.
+- BugSack/SavedVariables for L: WTF\Account\JOHANNLEBAM\ (not JOOPSTRA).
+- Proxy logs: F:\WOW1142-2\Hermes\Logs\*.jsonl (100-600 MB; ask L before
+  reading).
 
-## Click to target in combat (2026-11-23, L: core feature; OUTDATED design)
-- Targeting.lua: header EnemyFramesKronosClicks (SecureHandlerAttributeTemplate)
-  + 40 SecureUnitButtonTemplate buttons (unit nameplateN, type1 target).
-  Attribute drivers p1..p40 = "[@nameplateN,harm,nodead] 1; 0" (game checks
-  every 0.2 s, also in combat); the _onattributechanged snippet places shown
-  buttons in rank order. Each bar (slot.cell) is reparented into its button
-  once at PLAYER_LOGIN (cell.pinned, mouse off), so bars follow the buttons.
-- Order: out of combat RankByScreen sets rank attributes by nameplate screen
-  place (Z-order: TL, TR, BL, BR, 4 levels); in combat a new token gets the
-  next rank (end of list); a gone token loses its rank, the rest close up.
-- Listing in click mode = every attackable, living enemy nameplate (secure
-  code can't see "in combat"); idle ones faded. Show-idle row removed.
-  Layout/position/visibility changes only out of combat (PlaceButtons);
-  title drag blocked in combat; groupCombatOnly = "[combat] show; hide".
-- Right-click a bar: own dark marker menu -> SetRaidTarget (assumed not
-  protected in 1.14.2; unverified).
-- Unverified in game: secure targeting of nameplateN on Kronos, @nameplateN
-  macro conditions (L asked to test /target [@nameplate1,harm,nodead]
-  nameplate1), frame levels after reparenting.
+## Files
+Core.lua (constants, defaults, grid, holder, title drag blocked in combat),
+Frames.lua (bar), Auras.lua, List.lua (who's listed, Spot/PlaceList,
+Layout, Refresh, closest-first sorter), Test.lua (/efk slash, samples),
+Targeting.lua (click spots, marker menu), Kronos.lua (stubs), Settings.lua
+(window), EnemyFrames.lua (events, saved-variable migrations).
+media\: glow_*.tga, cast_fill.tga, ui_check/arrow/knob/close.tga
+(generator: tools\make_ui_tga.py). libs\: LibStub, CallbackHandler,
+LibRangeCheck-2.0, LibClassicCasterino, LibClassicDurations.
+New files / TOC changes need a full client restart, not /reload.
+
+## Verify and commit routine
+- luajit -bl on every .lua; stubbed harness in the old session's scratchpad
+  (not durable; rebuild if needed: stub WoW API, run secure snippets, error
+  on protected calls in combat).
+- Commit, then tag rollback/<date>-<n> (next: rollback/2026-11-23-15), and
+  tell L the tag with `git checkout <tag>` / `git reset --hard <tag>`.
+
+## L's preferences (important)
+- One step at a time during in-game tests; wait for the result. One test
+  or question per message.
+- No unrequested extras (no on/off switches, no "fluff").
+- No dependencies on other addons: embed libraries.
+- Ask before reading big files; keep reads small.
+- Visual polish matters: soft glows, thin dark borders, no hard boxes
+  (Kui nameplate look). "Amazing, not good."
+- Verify before claiming; flag guesses plainly.
