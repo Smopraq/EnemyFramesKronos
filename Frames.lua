@@ -118,7 +118,6 @@ end
 -- catch clicks where it was.
 local function Park(cell)
     cell:Hide()
-    if cell.pinned then return end -- (in its click button for good: Targeting.lua)
     cell:ClearAllPoints()
     cell:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", -10 * GIANT, -10 * GIANT)
 end

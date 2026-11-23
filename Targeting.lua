@@ -1,22 +1,19 @@
--- Click a bar to target by its enemy's name (the closest enemy with that
--- name); right-click it for a raid marker.
+-- Click a bar to target its enemy by name (/targetexact: the closest enemy
+-- with that name); right-click it for a raid marker.
 --
--- Only the game's secure code may target, and in combat only it may move,
--- show or hide the buttons that do it; addon code can't tell it anything
--- then. So each nameplate unit (nameplate1-40) gets a secure button, and a
--- secure snippet on their header places them: it sees which nameplate units
--- exist and can be attacked (the game's unit watch, checked every 0.2 s;
--- macro conditions like [@nameplate1] don't know nameplate units in 1.14.2)
--- and puts those buttons in a grid. Each enemy's bar is a child of its
--- button, so the bars follow. The 1.14.2 client refuses to target through a
--- nameplate unit (L tested /target nameplate1: nothing), so a click runs
--- /targetexact <name>, set out of combat only.
+-- Only the game's secure code may target, and in combat addon code may not
+-- move, show, hide or change the buttons that do it. The 1.14.2 client also
+-- refuses to target through a nameplate unit (L tested /target nameplate1:
+-- nothing), so a click targets by name.
 --
--- Order: the order enemies joined (1.14.2 forbids measuring nameplates, so
--- the screen order below finds nothing to sort by). In combat the order
--- stays; an enemy that joins goes to the end.
+-- So the clicks belong to the list's spots, not to the enemies: out of
+-- combat each spot's button gets the name of the bar on it. In combat the
+-- buttons stay as they are and the bars move instead: each bar goes to a
+-- spot holding its own name. A bar whose name has no free spot (an enemy
+-- that joined mid-fight) goes after them with a dimmed name: its click works
+-- again when the fight ends.
 --
--- Sections: Screen order, The buttons, Placing, Raid markers.
+-- Sections: The buttons, Arranging, Raid markers.
 
 local _, ns = ...
 
@@ -24,284 +21,154 @@ local byIndex, MAX, FLAT = ns.byIndex, ns.MAX, ns.FLAT
 local MARKER_TEXTURE, NewGlow = ns.MARKER_TEXTURE, ns.NewGlow
 if not (byIndex and ns.Layout and NewGlow) then return end -- (a file before this one didn't load)
 
-local header -- the secure header (Setup)
+local header -- holds the buttons, over the list's spot (Setup)
+local buttons = {} -- buttons[k]: the k-th spot's button
+local fixed = {} -- fixed[k]: the name the k-th button targets
 local OpenMarkers -- (Raid markers)
-
----------------------------------------------------------------------------
--- Screen order
----------------------------------------------------------------------------
-
-local LEVELS = 4 -- quarters inside quarters: a 16 by 16 grid of the screen
-
--- A nameplate's place on screen as one number that sorts top-left, top-right,
--- bottom-left, bottom-right at every level (a Z-order curve, top row first).
-local function ScreenKey(unit)
-    local plate = C_NamePlate.GetNamePlateForUnit(unit)
-    if not plate then return math.huge end
-    -- 1.14.2 forbids measuring nameplates ("Can't measure restricted
-    -- regions"): then no screen order, the joining order stays.
-    local ok, x, y = pcall(plate.GetCenter, plate)
-    if not (ok and x and y) then return math.huge end
-    local scale = plate:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    local width, height = UIParent:GetWidth(), UIParent:GetHeight()
-    local fx = math.max(0, math.min(0.9999, x * scale / width))
-    local fy = math.max(0, math.min(0.9999, 1 - y * scale / height)) -- 0 at the top
-    local key = 0
-    for _ = 1, LEVELS do
-        fx, fy = fx * 2, fy * 2
-        local bx, by = math.floor(fx), math.floor(fy)
-        key = key * 4 + by * 2 + bx
-        fx, fy = fx - bx, fy - by
-    end
-    return key + x / 100000 -- (ties: left first)
-end
-
--- Out of combat: the current enemies' ranks, by screen place.
-local function RankByScreen()
-    if not header or InCombatLockdown() then return end
-    local units = {}
-    for i = 1, MAX do
-        local unit = "nameplate" .. i
-        if UnitExists(unit) and UnitCanAttack("player", unit) and not UnitIsDead(unit) then
-            units[#units + 1] = { i = i, key = ScreenKey(unit) }
-        end
-    end
-    table.sort(units, function(a, b)
-        if a.key ~= b.key then return a.key < b.key end
-        return a.i < b.i
-    end)
-    for i = 1, MAX do header:SetAttribute("rank" .. i, nil) end
-    for rank, entry in ipairs(units) do header:SetAttribute("rank" .. entry.i, rank) end
-    header:SetAttribute("nextrank", 100)
-    header:SetAttribute("relayout", GetTime())
-end
 
 ---------------------------------------------------------------------------
 -- The buttons
 ---------------------------------------------------------------------------
 
--- Runs in the game's secure environment whenever a nameplate unit appears
--- or goes ("tick", from a button's unit watch) or the addon asks for it
--- ("relayout", out of combat). It ranks a new enemy last, then places the
--- shown buttons in rank order, in columns of rows.
-local PLACE = [[
-    if name ~= "tick" and name ~= "relayout" then return end
-    local order, count = newtable(), 0
-    for i = 1, 40 do
-        local unit = "nameplate" .. i
-        local on = self:GetFrameRef("b" .. i):GetAttribute("state-unitexists") and PlayerCanAttack(unit)
-            and not UnitIsDead(unit)
-        if on and not self:GetAttribute("rank" .. i) then
-            local nextRank = (self:GetAttribute("nextrank") or 100) + 1
-            self:SetAttribute("nextrank", nextRank)
-            self:SetAttribute("rank" .. i, nextRank)
-        elseif not on then
-            self:SetAttribute("rank" .. i, nil)
-        end
-        if on then
-            local rank = self:GetAttribute("rank" .. i) or 1000
-            local at = count + 1
-            while at > 1 and (self:GetAttribute("rank" .. order[at - 1]) or 1000) > rank do
-                order[at] = order[at - 1]
-                at = at - 1
-            end
-            order[at] = i
-            count = count + 1
-        else
-            self:GetFrameRef("b" .. i):Hide()
-        end
-    end
-    local rows = self:GetAttribute("rows") or 10
-    local width, height = self:GetAttribute("cellwidth") or 150, self:GetAttribute("cellheight") or 26
-    local top, room = self:GetAttribute("titleroom") or 0, self:GetAttribute("iconroom") or 0
-    local up, leftward = self:GetAttribute("up"), self:GetAttribute("leftward")
-    local corner = (up and "BOTTOM" or "TOP") .. (leftward and "RIGHT" or "LEFT")
-    for at = 1, count do
-        local button = self:GetFrameRef("b" .. order[at])
-        local column, row = floor((at - 1) / rows), (at - 1) % rows
-        local x = leftward and -(column * width + room) or column * width
-        local y = up and (top + row * height) or -(top + row * height)
-        button:ClearAllPoints()
-        button:SetPoint(corner, self, corner, x, y)
-        button:Show()
-    end
-    self:SetAttribute("count", count)
-]]
-
 local function ShowTooltip(button)
+    local slot = button.slot
+    if not (slot and slot.unit and UnitExists(slot.unit)) then return end
     GameTooltip_SetDefaultAnchor(GameTooltip, button)
-    if GameTooltip:SetUnit(button.unit) then GameTooltip:Show() end
+    if GameTooltip:SetUnit(slot.unit) then GameTooltip:Show() end
 end
 
 local function HideTooltip()
     GameTooltip:FadeOut()
 end
 
--- Out of combat only (it makes secure frames). Each bar moves into its
--- button for good.
+-- Out of combat only (it makes secure frames).
 local function Setup()
     if header or InCombatLockdown() then return end
-    header = CreateFrame("Frame", "EnemyFramesKronosClicks", UIParent, "SecureHandlerAttributeTemplate")
+    header = CreateFrame("Frame", "EnemyFramesKronosClicks", UIParent, "SecureFrameTemplate")
     header:SetFrameStrata(ns.STRATA)
     header:SetSize(ns.db.barWidth, ns.TITLE)
     header:SetPoint("CENTER")
-    for i = 1, MAX do
-        local unit = "nameplate" .. i
-        local button = CreateFrame("Button", "EnemyFramesKronosClick" .. i, header,
-            "SecureUnitButtonTemplate, SecureHandlerStateTemplate")
-        button:SetAttribute("unit", unit) -- (for the unit watch and the tooltip)
-        -- The 1.14.2 client won't target through a nameplate unit (not even
-        -- /target nameplate1), so a click targets by name: the closest enemy
-        -- with that name (UpdateClickNames, out of combat only).
+    for k = 1, MAX do
+        local button = CreateFrame("Button", "EnemyFramesKronosClick" .. k, header, "SecureActionButtonTemplate")
         button:SetAttribute("type1", "macro")
         button:RegisterForClicks("AnyUp")
-        button:SetSize(ns.db.barWidth, ns.db.barHeight)
         button:Hide()
-        button.unit = unit
         button:SetScript("OnEnter", ShowTooltip)
         button:SetScript("OnLeave", HideTooltip)
         -- Right button: no secure action (no type2); the marker menu.
         button:SetScript("PostClick", function(self, mouse)
-            if mouse == "RightButton" then OpenMarkers(self, self.unit) end
+            local slot = self.slot
+            if mouse == "RightButton" and slot and slot.unit then OpenMarkers(self, slot.unit) end
         end)
-        header:SetFrameRef("b" .. i, button)
-        local slot = byIndex[i]
-        local cell = slot.cell
-        cell:SetParent(button)
-        cell:ClearAllPoints()
-        cell:SetPoint("TOPLEFT", button, "TOPLEFT")
-        cell:EnableMouse(false) -- (the button under it takes the clicks)
-        cell:SetScript("OnEnter", nil)
-        cell:SetScript("OnLeave", nil)
-        cell.pinned = true
-        slot.button = button
+        buttons[k] = button
     end
-    header:SetAttribute("_onattributechanged", PLACE)
-    -- The game's unit watch sets "state-unitexists" on a button when its
-    -- unit comes or goes; the button then tells the header to place again.
-    for i = 1, MAX do
-        local button = byIndex[i].button
-        button:SetAttribute("_onstate-unitexists", [[
-            local header = self:GetParent()
-            header:SetAttribute("tick", (header:GetAttribute("tick") or 0) + 1)
-        ]])
-        RegisterUnitWatch(button, true)
+    -- The bars let clicks through to the buttons under them.
+    for _, slot in ipairs(byIndex) do
+        slot.cell:EnableMouse(false)
+        slot.cell:SetScript("OnEnter", nil)
+        slot.cell:SetScript("OnLeave", nil)
     end
-    -- The title's count follows what the header shows (only a new count:
-    -- Layout asks the header to place again, which sets the count again).
-    local lastCount
-    header:HookScript("OnAttributeChanged", function(_, name, value)
-        if name == "count" and value ~= lastCount then
-            lastCount = value
-            ns.Layout()
-        end
-    end)
     ns.clicking = true
 end
 
+local function Dim(slot, dimmed)
+    if slot.dimmed == dimmed then return end
+    slot.dimmed = dimmed
+    local c = dimmed and 0.45 or 1
+    slot.name:SetTextColor(c, c, c)
+    slot.info:SetAlpha(dimmed and 0.5 or 1)
+end
+
 ---------------------------------------------------------------------------
--- Placing
+-- Arranging
 ---------------------------------------------------------------------------
 
-local visibility -- the header's current visibility rule
-local placed -- the measures last handed to the header
+-- From Layout: the order the bars go in. Out of combat the list as it is.
+-- In combat each spot gets a bar with the name its button holds (false: no
+-- such bar now), and the bars left over go after them, dimmed. Returns the
+-- arranged list and its length (with the empty spots).
+local function Arrange(list)
+    if not header or not InCombatLockdown() then
+        for _, slot in ipairs(list) do Dim(slot, false) end
+        return list, #list
+    end
+    local left = {}
+    for i, slot in ipairs(list) do left[i] = slot end
+    local arranged, count = {}, 0
+    for k = 1, #fixed do
+        arranged[k] = false
+        for i, slot in ipairs(left) do
+            if slot and UnitName(slot.unit) == fixed[k] then
+                arranged[k], left[i] = slot, false
+                Dim(slot, false)
+                count = k
+                break
+            end
+        end
+    end
+    local extra = false
+    for _, slot in ipairs(left) do
+        if slot then
+            if not extra then count, extra = #fixed, true end
+            count = count + 1
+            arranged[count] = slot
+            Dim(slot, true)
+        end
+    end
+    for k, button in ipairs(buttons) do button.slot = arranged[k] or nil end -- (tooltip, markers)
+    return arranged, count
+end
 
--- From Layout, with the grid's measures. Out of combat only: the header goes
--- over the list's spot (the holder), takes the measures and a visibility
--- rule (in combat it always shows, unless the list is off here).
-local function PlaceButtons(width, height, titleRoom, iconRoom, frameWidth, frameHeight, hiddenOutOfCombat, off)
+local visibility -- the header's visibility rule now
+
+-- From Layout, after the bars are placed: out of combat each button goes on
+-- its spot (Spot(k): the same place math as the bars, from the list's
+-- corner) and gets that bar's name.
+local function PlaceButtons(arranged, count, Spot, barWidth, barHeight, hiddenOutOfCombat, off)
     if not header or InCombatLockdown() then return end
     local holder = ns.holder
-    local scale = ns.db.frameScale
-    header:SetScale(scale)
+    header:SetScale(ns.db.frameScale)
     header:SetSize(holder:GetWidth(), holder:GetHeight())
     header:ClearAllPoints()
     local left, top = holder:GetLeft(), holder:GetTop()
     if left and top then
-        -- holder:GetLeft is in the holder's scale, the same as the header's.
-        header:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * holder:GetScale() / scale, top * holder:GetScale() / scale)
+        -- (the holder has the same scale, so its coordinates fit)
+        header:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
     else
         header:SetPoint("CENTER")
-    end
-    for i = 1, MAX do
-        local button = byIndex[i].button
-        button:SetSize(frameWidth, frameHeight)
     end
     local rule = off and "hide" or hiddenOutOfCombat and "[combat] show; hide" or "show"
     if rule ~= visibility then
         visibility = rule
         RegisterStateDriver(header, "visibility", rule)
     end
-    local measures = strjoin(",", ns.db.rows, width, height, titleRoom, iconRoom, ns.db.rowGrowth, ns.db.columnGrowth)
-    if measures == placed then return end -- (Layout runs often)
-    placed = measures
-    header:SetAttribute("rows", ns.db.rows)
-    header:SetAttribute("cellwidth", width)
-    header:SetAttribute("cellheight", height)
-    header:SetAttribute("titleroom", titleRoom)
-    header:SetAttribute("iconroom", iconRoom)
-    header:SetAttribute("up", ns.db.rowGrowth == "UP")
-    header:SetAttribute("leftward", ns.db.columnGrowth == "LEFT")
-    header:SetAttribute("relayout", GetTime())
-end
-
--- Out of combat: each button's /targetexact gets its enemy's current name.
--- In combat the names stay as they were (the game forbids changing them).
-local function UpdateClickNames()
-    if not header or InCombatLockdown() then return end
-    for _, slot in ipairs(byIndex) do
-        local button = slot.button
-        local name = UnitExists(slot.unit) and UnitName(slot.unit) or nil
-        if button and button.clickName ~= name then
-            button.clickName = name
-            button:SetAttribute("macrotext", name and ("/targetexact " .. name) or nil)
-        end
-    end
-end
-
--- A bar whose click name isn't its enemy's (it joined in combat, when the
--- name can't be set) gets a dimmed name and second line: a click won't
--- reach that enemy until the fight ends.
-local function DimUnclickable()
-    if not header then return end
-    for _, slot in ipairs(byIndex) do
-        local button = slot.button
-        if button then
-            local name = UnitExists(slot.unit) and UnitName(slot.unit) or nil
-            local clickable = name == nil or button.clickName == name
-            if slot.dimmed ~= not clickable then
-                slot.dimmed = not clickable
-                local c = clickable and 1 or 0.45
-                slot.name:SetTextColor(c, c, c)
-                slot.info:SetAlpha(clickable and 1 or 0.5)
+    for k, button in ipairs(buttons) do
+        local slot = k <= count and arranged[k] or nil
+        local name = slot and UnitName(slot.unit) or nil
+        if name then
+            local point, relPoint, x, y = Spot(k)
+            button:ClearAllPoints()
+            button:SetPoint(point, header, relPoint, x, y)
+            button:SetSize(barWidth, barHeight)
+            if button:GetAttribute("macrotext") ~= "/targetexact " .. name then
+                button:SetAttribute("macrotext", "/targetexact " .. name)
             end
+            button.slot = slot
+            button:Show()
+        else
+            button.slot = nil
+            button:Hide()
         end
+        fixed[k] = name
     end
-end
-
-local function ShownCount()
-    return header and header:GetAttribute("count") or 0
-end
-
--- Whether the header shows a nameplate unit's button (its bar shows then).
-local function ButtonShown(slot)
-    return slot.button ~= nil and slot.button:IsShown()
 end
 
 local events = CreateFrame("Frame")
-events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("PLAYER_LOGIN")
-events:SetScript("OnEvent", function(_, event)
-    if not header then
-        Setup()
-        if header then ns.Layout() end
-    end
-    UpdateClickNames()
-    DimUnclickable()
-    if event == "PLAYER_REGEN_ENABLED" then
-        RankByScreen()
-        ns.Layout() -- (settings changed in combat, and the spot)
-    end
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:SetScript("OnEvent", function()
+    Setup()
+    if header then ns.Layout() end -- (the buttons follow the list again)
 end)
 
 ---------------------------------------------------------------------------
@@ -378,5 +245,4 @@ function OpenMarkers(anchor, unit)
     menu:Show()
 end
 
-ns.PlaceButtons, ns.RankByScreen, ns.ShownCount, ns.ButtonShown = PlaceButtons, RankByScreen, ShownCount, ButtonShown
-ns.SetupClicking, ns.UpdateClickNames, ns.DimUnclickable = Setup, UpdateClickNames, DimUnclickable
+ns.ArrangeForClicks, ns.PlaceButtons = Arrange, PlaceButtons

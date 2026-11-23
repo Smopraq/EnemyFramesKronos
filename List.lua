@@ -39,12 +39,6 @@ end
 -- In a fight (or not, with Show enemies not in combat), or your target. Not
 -- if someone outside your group tagged it. None of these calls is secret.
 local function IsFighting(unit)
-    -- With click to target, every enemy nameplate the game's secure code can
-    -- see: its buttons decide what shows in combat (Targeting.lua). Idle ones
-    -- are faded.
-    if ns.clicking then
-        return Active() and UnitCanAttack("player", unit) and not UnitIsDead(unit)
-    end
     return Active() and UnitCanAttack("player", unit) and (ns.db.showIdle or UnitAffectingCombat(unit) or IsTarget(unit))
         and not UnitIsTapDenied(unit)
         and not LeftOut(unit)
@@ -135,26 +129,40 @@ end
 -- column's bar (with columns growing left, the right column's). width and
 -- height: a column's and a row's; left: the crowd control icon's room, which
 -- the first column leaves out (its icon hangs outside).
-local function PlaceList(list, frame, label, name, width, height, left)
-    local rows, count = ns.db.rows, #list
-    local columns, rowsShown = math.ceil(count / rows), math.min(count, rows)
-    local up = ns.db.rowGrowth == "UP"
+-- Where the index-th bar goes, from the list's corner (the corner it grows
+-- from), so a spot doesn't move when the count changes: the bar's top point,
+-- the frame point it hangs from, and the offsets. The click buttons use it
+-- too (Targeting.lua).
+local function Spot(index, width, height)
+    local rows, up, leftward = ns.db.rows, ns.db.rowGrowth == "UP", ns.db.columnGrowth == "LEFT"
     local titleRoom = TitleShown() and TITLE or 0
-    for index, slot in ipairs(list) do
-        local column, row = math.floor((index - 1) / rows), (index - 1) % rows
-        if up then row = rowsShown - 1 - row end
-        if ns.db.columnGrowth == "LEFT" then column = columns - 1 - column end
-        if not slot.cell.pinned then -- (a pinned bar follows its click button)
+    local column, row = math.floor((index - 1) / rows), (index - 1) % rows
+    local side = leftward and "RIGHT" or "LEFT"
+    local x = leftward and -(column * width + IconRoom()) or column * width
+    local y = up and (titleRoom + (row + 1) * height - ns.db.spacing) or -(titleRoom + row * height)
+    return "TOP" .. side, (up and "BOTTOM" or "TOP") .. side, x, y
+end
+
+-- count: the list's length with empty spots (false) in it; #list without.
+local function PlaceList(list, frame, label, name, width, height, left, count)
+    local rows = ns.db.rows
+    count = count or #list
+    local columns, rowsShown = math.ceil(count / rows), math.min(count, rows)
+    local titleRoom = TitleShown() and TITLE or 0
+    local bars = 0
+    for index = 1, count do
+        local slot = list[index]
+        if slot then
+            bars = bars + 1
+            local point, relPoint, x, y = Spot(index, width, height)
             slot.cell:ClearAllPoints()
-            slot.cell:SetPoint("TOPLEFT", frame, "TOPLEFT", column * width, -(up and 0 or titleRoom) - row * height)
+            slot.cell:SetPoint(point, frame, relPoint, x, y)
+            slot.cell:Show()
         end
-        slot.cell:Show()
     end
     label:ClearAllPoints()
     label:SetPoint(GridCorner(), ns.db.columnGrowth == "LEFT" and -IconRoom() or 0, 0)
-    local shownCount = count
-    if ns.clicking and list[1] and list[1].cell.pinned then shownCount = ns.ShownCount() end
-    label:SetText(ns.db.showCount and shownCount > 0 and ("%s (%d)"):format(name, shownCount) or name)
+    label:SetText(ns.db.showCount and bars > 0 and ("%s (%d)"):format(name, bars) or name)
     if count > 0 then
         frame:SetSize(columns * width - ns.db.spacing - left, titleRoom + rowsShown * height - ns.db.spacing)
     end
@@ -174,22 +182,23 @@ local function Layout()
         shown = ns.testing and samples or {}
         for _, slot in ipairs(listed) do Park(slot.cell) end
     end
-    if ns.clicking then
-        -- The click buttons: placed by the game's secure code from these measures.
-        local _, barHeight = FrameSize()
-        local hidden = ns.testing or (ns.db.groupCombatOnly and not GroupInCombat())
-        ns.PlaceButtons(width, height, TitleShown() and TITLE or 0, ns.db.columnGrowth == "LEFT" and IconRoom() or 0,
-            frameWidth, barHeight + CastRoom(), hidden, not Active())
-    end
-    local main, casters = shown, {}
+    local main, casters, count = shown, {}, nil
+    local clicking = ns.clicking and not ns.testing
+    if clicking then main, count = ns.ArrangeForClicks(shown) end -- (in combat bars go to their name's spot)
     if ns.db.castersOwnList and not ns.clicking then
         main = {}
         for _, slot in ipairs(shown) do
             if slot.caster then casters[#casters + 1] = slot else main[#main + 1] = slot end
         end
     end
-    PlaceList(main, grid, title, ENEMY, width, height, left)
+    PlaceList(main, grid, title, ENEMY, width, height, left, count)
     PlaceList(casters, casterList.frame, casterList.title, "Casters", width, height, left)
+    if ns.clicking then
+        local _, barHeight = FrameSize()
+        local hidden = ns.testing or (ns.db.groupCombatOnly and not GroupInCombat())
+        ns.PlaceButtons(clicking and main or {}, clicking and (count or #main) or 0,
+            function(k) return Spot(k, width, height) end, frameWidth, barHeight + CastRoom(), hidden, not Active())
+    end
     title:SetShown(TitleShown() and (#main > 0 or #casters == 0))
     casterList.title:SetShown(TitleShown())
     grid:SetShown(#main + #casters > 0)
@@ -261,20 +270,6 @@ local function Refresh(gone)
         end
     end
     listed, listedSet = kept, isListed
-    if ns.clicking and ns.RankByScreen then
-        -- (out of combat: the screen order; in combat newcomers go last)
-        local changed = #kept ~= (ns.lastRanked or 0)
-        for _, slot in ipairs(kept) do
-            if not slot.ranked then changed, slot.ranked = true, true end
-        end
-        for _, slot in ipairs(byIndex) do
-            if not isListed[slot] then slot.ranked = nil end
-        end
-        ns.lastRanked = #kept
-        if changed then ns.RankByScreen() end
-        ns.UpdateClickNames()
-        ns.DimUnclickable()
-    end
     Layout()
     UpdateHover()
     for _, slot in ipairs(joinedCasting) do MoveCasterUp(slot) end
