@@ -6,7 +6,7 @@ Port of Enemy Frames 1.4.0 (retail 12.x) to the 1.14.2 Classic Era client
 Addon folder: F:\WOW1142-2\World of Warcraft\_classic_era_\Interface\AddOns\EnemyFramesKronos
 (git repo, branch main). Original, untouched: ..\EnemyFrames (keep disabled).
 Plan doc (older): https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
-Latest tag: rollback/2026-11-23-14 (commit 389a1d3). Full history in git log.
+Latest code tag: rollback/2026-11-23-13 (commit 4b676e3); handoff tags -14/-15/-16. Full history in git log.
 
 ## Next step (agreed with L)
 Build a **BG roster** for battlegrounds: every enemy player from the
@@ -35,7 +35,7 @@ Size: medium-large; show L a short plan first.
 (removed in -10) | -7 GetCenter pcall | -8 unit watch (dead end) |
 -9 /targetexact by name | -10 switch removed | -11 gray names |
 -12 click spots + in-combat arranging | -13 closest first (LibRangeCheck) |
--14 handoff | -15 this handoff.
+-14, -15, -16 handoff.
 
 ## Settings window (Settings.lua)
 Own widgets (no Blizzard templates): dark panel, 1-pixel black edges,
