@@ -321,6 +321,48 @@ do
     end
 end
 
+---------------------------------------------------------------------------
+-- Closest first
+---------------------------------------------------------------------------
+-- Out of combat the list is sorted by distance, closest on top, from the
+-- range bands of LibRangeCheck (embedded, copied from RangeDisplay; public
+-- domain). Once a second, and not while the mouse is over the list, so a bar
+-- doesn't move under a click. In combat the click spots fix the order
+-- (Targeting.lua).
+
+do
+    local RC = LibStub and LibStub("LibRangeCheck-2.0", true)
+    local SORT_EVERY = 1
+    local nextSort = 0
+    local sorter = CreateFrame("Frame")
+    sorter:SetScript("OnUpdate", function()
+        if not RC or ns.testing or #listed < 2 or InCombatLockdown() then return end
+        local now = GetTime()
+        if now < nextSort then return end
+        nextSort = now + SORT_EVERY
+        if grid:IsMouseOver() then return end
+        local keys, place = {}, {}
+        for i, slot in ipairs(listed) do
+            local minRange, maxRange = RC:GetRange(slot.unit)
+            keys[slot] = (minRange or 1000) * 1000 + (maxRange or 999)
+            place[slot] = i
+        end
+        local sorted = {}
+        for i, slot in ipairs(listed) do sorted[i] = slot end
+        table.sort(sorted, function(a, b)
+            if keys[a] ~= keys[b] then return keys[a] < keys[b] end
+            return place[a] < place[b] -- (same band: the order they joined)
+        end)
+        for i, slot in ipairs(sorted) do
+            if listed[i] ~= slot then
+                listed = sorted
+                Layout()
+                return
+            end
+        end
+    end)
+end
+
 local function ForEachListed(update)
     for _, slot in ipairs(listed) do update(slot) end
 end
