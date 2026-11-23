@@ -21,6 +21,29 @@ arriving (112x on 2026-11-20) but log only opcode+size, not contents.
 First in-game check: in a BG, `/dump GetBattlefieldScore(1)`.
 Size: medium-large; show L a short plan first.
 
+## BG roster: agreed design + L's "go" (2026-11-23, not built yet)
+L doesn't do PvP: untested until a BG visit. Proxy source checked: 1.12
+MSG_PVP_LOG_DATA has GUIDs only; proxy adds race/class/faction from its
+player cache, fallback Human/Warrior/Horde (BattleGroundHandler.cs 262-302).
+- New Roster.lua (TOC after Targeting.lua). Only in BG (IsInInstance "pvp");
+  outside: no events. C_Timer ticker 5 s: RequestBattlefieldScoreData (skip
+  if WorldStateScoreFrame shown; SetBattlefieldScoreFaction(nil) if exists).
+  UPDATE_BATTLEFIELD_SCORE -> flag + one C_Timer.After, read max 1/s.
+  NO per-frame code (L's hard rule).
+- Rows change only when a name joins/leaves. A name counts only after it
+  shows (not nil/""/UNKNOWNOBJECT) on 2 updates in a row; class token (10th
+  return) taken then. Enemy = not you and not in your raid (GetRaidRosterInfo,
+  rebuilt on GROUP_ROSTER_UPDATE; empty raid -> change nothing).
+- Rows: ghost bar per name (NewCell, EnableMouse false, ApplyStyle,
+  PlaceName), name in class color, row dimmed; live nameplate slot replaces
+  the ghost in the same spot. Hooks: List.IsFighting also true for roster
+  names; List.Layout shown = ns.RosterList(listed) (park unused ghosts; also
+  park in testing/groupCombatOnly); skip closest-first sorter when roster
+  active; Targeting Arrange/PlaceButtons use slot.rosterName or UnitName;
+  Dim keeps slot.nameColor; Kronos.UpdateSize restyles ghosts.
+- Side note for L (not requested): List.lua already has always-on OnUpdate
+  scripts (closest-first sorter, hover watcher, pulse, caster waiter).
+
 ## Open items (in this order)
 1. BG roster (above). First step: the /dump check in a battleground.
 2. L to confirm in game: right-click marker menu; closest-first sorting;
