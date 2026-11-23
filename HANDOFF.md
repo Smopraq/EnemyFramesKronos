@@ -103,7 +103,22 @@ Plan doc: https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
 - L's first look: window OK; close X fixed (it sat under the title's drag
   area; tag -4).
 
-## Click to target in combat (2026-11-23, L: core feature)
+## CURRENT click design (2026-11-23, tag rollback/2026-11-23-13), supersedes below
+- In game: 1.14.2 refuses targeting via nameplate units (/target nameplate1
+  does nothing; [@nameplateN] conditions say "no"); nameplates can't be
+  measured (GetCenter -> "Can't measure restricted regions").
+- Targeting.lua: 40 SecureActionButtons = list SPOTS (header over the
+  holder), macro "/targetexact <name>" set out of combat. In combat bars move
+  to the spot whose button holds their name; leftovers go after, dimmed.
+  Spot() in List.lua = shared count-independent corner math.
+- Out of combat: closest first via embedded LibRangeCheck-2.0 (copied from
+  RangeDisplay, public domain), 1 s, not while the mouse is over the list.
+- Right-click: marker menu (SetRaidTarget). L confirmed clicks out of combat;
+  in-combat spot version and distance sort not yet confirmed in game.
+- L's rules: one step at a time in tests; no unrequested switches/fluff; no
+  dependencies on other addons (embed instead).
+
+## Click to target in combat (2026-11-23, L: core feature; OUTDATED design)
 - Targeting.lua: header EnemyFramesKronosClicks (SecureHandlerAttributeTemplate)
   + 40 SecureUnitButtonTemplate buttons (unit nameplateN, type1 target).
   Attribute drivers p1..p40 = "[@nameplateN,harm,nodead] 1; 0" (game checks
