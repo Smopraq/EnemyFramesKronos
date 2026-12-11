@@ -296,3 +296,12 @@ New files / TOC changes need a full client restart, not /reload.
   shown with the timer), so spell art stays bright and numbers readable (L: too dark, then numbers lost).
 - Color boost (L: more vibrance): each icon has a second copy of its art in ADD blend at 35% (VIVID, icon.vivid); swipe 15%, band 55% high at 75% black.
 - Compile checked (luajit, cloud container); Cooldowns harness rerun. Untested in game.
+
+## Icon cleanup (2026-12-11, thread "Fix white rim on cooldown icons", tag rollback/2026-12-11-22)
+- L: white rim on all sides of every icon, and the number band drew a hard line across the art.
+- Band removed (glow_edge with TexCoord 0,1,1,0 is opaque at its TOP: the file is opaque at its bottom).
+  Timers now THICKOUTLINE on the bare art.
+- Art crop 0.11/0.89 (was 0.08/0.92) on texture and vivid: likely cause of the rim is the icon files' own
+  light bevel, lit up by the VIVID ADD copy (inferred, not proven). Icon glow (made white) is now hidden with
+  Hide()/SetShown instead of alpha 0, so it can never show white.
+- VIVID kept (L undecided). A previous worker's uncommitted VIVID removal is saved as .git/prev-worker-vivid-removal.patch.

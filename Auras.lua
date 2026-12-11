@@ -119,6 +119,9 @@ local ticker = CreateFrame("Frame")
 ticker:Hide()
 
 local VIVID = 0.35 -- how much of the art is added again on top (color boost)
+-- (L: a white rim round every icon) the icon files' own light bevel reaches
+-- past the usual 8% crop, and the boost above lit it up: cut 11% off a side.
+local CROP_IN, CROP_OUT = 0.11, 0.89
 local function NewIcon(parent)
     local icon = CreateFrame("Frame", nil, parent)
     local edge = icon:CreateTexture(nil, "BACKGROUND")
@@ -127,12 +130,12 @@ local function NewIcon(parent)
     local texture = icon:CreateTexture(nil, "ARTWORK")
     texture:SetPoint("TOPLEFT", 1, -1)
     texture:SetPoint("BOTTOMRIGHT", -1, 1)
-    texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    texture:SetTexCoord(CROP_IN, CROP_OUT, CROP_IN, CROP_OUT)
     -- (L: more color vibrance) the same art again, added on top, lifts its
     -- brightness and color.
     local vivid = icon:CreateTexture(nil, "ARTWORK", nil, 1)
     vivid:SetAllPoints(texture)
-    vivid:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    vivid:SetTexCoord(CROP_IN, CROP_OUT, CROP_IN, CROP_OUT)
     vivid:SetBlendMode("ADD")
     vivid:SetAlpha(VIVID)
     local cooldown = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
@@ -146,18 +149,13 @@ local function NewIcon(parent)
     cooldown:SetFrameLevel(icon:GetFrameLevel() + 1)
     local glow = NewGlow(icon, texture, 1, 1, 1, 0.7, 3, true, true)
     glow:SetFrameLevel(icon:GetFrameLevel() + 2)
+    glow:Hide() -- (made white: hidden until ShowIcon gives it a type's color)
     -- The numbers over the swipe and the glow.
     local overlay = CreateFrame("Frame", nil, icon)
     overlay:SetAllPoints()
     overlay:SetFrameLevel(icon:GetFrameLevel() + 3)
-    -- (L: the numbers got lost on bright spell art) a soft dark band rising
-    -- from the bottom edge, the numbers on it; the art stays bright above.
-    local band = overlay:CreateTexture(nil, "ARTWORK")
-    band:SetTexture("Interface\\AddOns\\EnemyFramesKronos\\media\\glow_edge")
-    band:SetTexCoord(0, 1, 1, 0) -- (the file fades toward its bottom: turned, it fades upward)
-    band:SetVertexColor(0, 0, 0, 0.75)
-    band:SetPoint("BOTTOMLEFT", texture, "BOTTOMLEFT")
-    band:SetPoint("BOTTOMRIGHT", texture, "BOTTOMRIGHT")
+    -- (L: a dark band behind the numbers cut a line across the art) no
+    -- band: the numbers stand on the art in a thick black outline.
     local timer = overlay:CreateFontString(nil, "OVERLAY")
     timer:SetPoint("BOTTOM", 1, 1)
     timer:SetShadowOffset(1, -1)
@@ -175,7 +173,7 @@ local function NewIcon(parent)
     alpha:SetDuration(0.2)
     alpha:SetSmoothing("OUT")
     icon.texture, icon.cooldown, icon.glow, icon.timer, icon.count, icon.fade = texture, cooldown, glow, timer, count, fade
-    icon.band, icon.vivid = band, vivid
+    icon.vivid = vivid
     icon.isBar = false
     icon:Hide()
     return icon
@@ -208,9 +206,8 @@ end
 local function StyleIcon(icon, size)
     size = size or IconSize()
     icon:SetSize(size, size)
-    icon.band:SetHeight(math.floor(size * 0.55 + 0.5))
     local numbers = NumberFontNormal and NumberFontNormal:GetFont() or STANDARD_TEXT_FONT
-    icon.timer:SetFont(numbers, math.max(8, math.floor(size * 0.56 * ns.db.timerSize + 0.5)), "OUTLINE")
+    icon.timer:SetFont(numbers, math.max(8, math.floor(size * 0.56 * ns.db.timerSize + 0.5)), "THICKOUTLINE")
     icon.count:SetFont(numbers, math.max(7, math.floor(size * 0.42 + 0.5)), "OUTLINE")
     icon.shownText = nil
 end
@@ -226,7 +223,7 @@ local function ShowIcon(icon, aura)
     icon.count:SetText(aura.count and aura.count > 1 and aura.count or "")
     local color = TYPE_COLORS[aura.kind or ""]
     if color then icon.glow:SetGlowColor(color[1], color[2], color[3], 0.7) end
-    icon.glow:SetAlpha(color and 1 or 0)
+    icon.glow:SetShown(color ~= nil)
     local duration, expiration = aura.duration or 0, aura.expiration or 0
     local hasTime = duration > 0 and expiration > 0
     icon.duration, icon.expiration, icon.loop, icon.frozen = duration, expiration, aura.loop, aura.frozen
@@ -242,7 +239,6 @@ local function ShowIcon(icon, aura)
     end
     icon.shownText = nil
     icon.timer:SetShown(hasTime and ns.db.showTimer)
-    icon.band:SetShown(hasTime and ns.db.showTimer)
     if hasTime then
         ShowIconTime(icon, aura.frozen or (expiration - GetTime()))
         if not aura.frozen then

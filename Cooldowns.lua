@@ -281,7 +281,7 @@ local function Show(slot, list)
             ShowIcon(icon, sorted[i]) -- (no glow unless it's a dispel type)
             if sorted[i].active then
                 icon.glow:SetGlowColor(ACTIVE_GLOW[1], ACTIVE_GLOW[2], ACTIVE_GLOW[3], 0.9)
-                icon.glow:SetAlpha(1)
+                icon.glow:Show()
             end
         elseif icon:IsShown() then
             HideIcon(icon)
