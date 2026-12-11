@@ -160,8 +160,10 @@ local function PlaceButtons(arranged, count, Spot, barWidth, barHeight, hiddenOu
             button:ClearAllPoints()
             button:SetPoint(point, header, relPoint, x, y)
             button:SetSize(barWidth, barHeight)
-            if button:GetAttribute("macrotext") ~= "/targetexact " .. name then
-                button:SetAttribute("macrotext", "/targetexact " .. name)
+            -- (/cleartarget [dead]: a corpse with that name doesn't stay targeted)
+            local macro = "/targetexact " .. name .. "\n/cleartarget [dead]"
+            if button:GetAttribute("macrotext") ~= macro then
+                button:SetAttribute("macrotext", macro)
             end
             button.slot = slot
             button:Show()
