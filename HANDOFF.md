@@ -312,5 +312,13 @@ New files / TOC changes need a full client restart, not /reload.
 - AV layout (tag rollback/2026-12-11-24, L: "compact preset is it, default for av"): each BG kind keeps its
   own preset-key values (db.bgLayouts[kind], db.layoutKind = whose values the settings hold; EnemyFrames.lua
   UseBGLayout, run from ns.UseBGScale). AV starts as Compact; WSG/AB keep the settings as they are.
-- Next (plan proposed, waiting for L's go): distinct looks for active consumable buff (green), pot cooldown
-  (greyed), engineering (orange/bronze), CC debuffs (red, first).
+- Icon kinds + one-list split (tag rollback/2026-12-11-25, L said go; full color, no greying):
+  Cooldowns.lua byName kind: CONSUME (potions, stones, runes), ENGI (explosives, Net-o-Matic), MAJOR (class
+  spells, PvP trinkets). Edge colors via aura.edge in ShowIcon: consumable green, engineering orange, CC red,
+  others black; active effect also glows in its edge color. One list (not mirrored, not rightList): CONSUME
+  and ENGI go on the bar's other side on their own backing (Auras PlaceSideStrip, slot.sideStrip, max 4);
+  MAJOR stays in the strip before the separator. Two lists (AV): all in the outer strip as before.
+  CC icon (non-breakable CC) is now the first icon in the strip, red edge (parts.ccIcon removed).
+  Cooldown icons are made lazily. ns.PlaceCooldowns = UpdateCooldowns (List.lua on side change).
+- Config mode wheel: Test.lua "wheel" frame under the grid (320 px margins) catches the wheel in gaps and
+  over strips; shown only in config mode.

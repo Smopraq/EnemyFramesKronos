@@ -173,7 +173,7 @@ local function NewIcon(parent)
     alpha:SetDuration(0.2)
     alpha:SetSmoothing("OUT")
     icon.texture, icon.cooldown, icon.glow, icon.timer, icon.count, icon.fade = texture, cooldown, glow, timer, count, fade
-    icon.vivid = vivid
+    icon.vivid, icon.edge = vivid, edge
     icon.isBar = false
     icon:Hide()
     return icon
@@ -220,6 +220,11 @@ local function ShowIcon(icon, aura)
     icon.auraName, icon.auraIcon = aura.name, aura.icon
     icon.texture:SetTexture(aura.icon)
     icon.vivid:SetTexture(aura.icon)
+    -- (L: tell the kinds apart) its 1 px edge in the kind's color (red crowd
+    -- control, green consumable, orange engineering), black if none. The
+    -- art stays in full color (L).
+    local edge = aura.edge
+    if edge then icon.edge:SetColorTexture(edge[1], edge[2], edge[3], 1) else icon.edge:SetColorTexture(0, 0, 0, 1) end
     icon.count:SetText(aura.count and aura.count > 1 and aura.count or "")
     local color = TYPE_COLORS[aura.kind or ""]
     if color then icon.glow:SetGlowColor(color[1], color[2], color[3], 0.7) end
@@ -507,10 +512,9 @@ local function Parts(slot)
     holder:SetAllPoints(slot.cell)
     holder:SetFrameLevel(slot.health:GetFrameLevel() + 14) -- above the bar, the glows (+ 4..7), the text (+ 8) and the cast bar (+ 10)
     parts = { holder = holder, icons = {}, ccBar = NewCrowdControlBar(slot) }
-    for i = 1, ns.MAX_DEBUFFS + MAX_DISPEL do
+    for i = 1, ns.MAX_DEBUFFS + MAX_DISPEL + 1 do -- (+ 1: crowd control's icon, first)
         parts.icons[i] = NewIcon(holder)
     end
-    parts.ccIcon = NewIcon(holder)
     slot.auras = parts
     parts.styled = false
     return parts
@@ -521,7 +525,6 @@ local function StyleAuras(slot)
     local parts = slot.auras
     if not parts then return end
     for _, icon in ipairs(parts.icons) do StyleIcon(icon) end
-    StyleIcon(parts.ccIcon)
     StyleCrowdControlBar(parts.ccBar)
     parts.styled = true
 end
@@ -536,14 +539,13 @@ local STRIP_START = ICON_GAP + STRIP_PAD -- (the first icon: the backing keeps a
 
 -- How far the debuffs start past the strip's start: past the cooldowns
 -- (room: Cooldowns.lua) and the separator.
+local CC_EDGE = { 0.9, 0.12, 0.12 }
 local function Lead(room)
     return room > 0 and room - STRIP_START + SEPARATOR or 0
 end
 
-local function Strip(slot)
-    local strip = slot.strip
-    if strip then return strip end
-    strip = CreateFrame("Frame", nil, slot.cell)
+local function NewBacking(slot)
+    local strip = CreateFrame("Frame", nil, slot.cell)
     strip:SetFrameLevel(slot.health:GetFrameLevel() + 13) -- (under the icons' holders, + 14)
     strip:SetIgnoreParentAlpha(true) -- (as the cooldowns: an out-of-sight row is dimmed, its strip isn't)
     local edge = strip:CreateTexture(nil, "BACKGROUND")
@@ -559,8 +561,36 @@ local function Strip(slot)
     local line = strip:CreateTexture(nil, "ARTWORK", nil, 2)
     line:SetWidth(1)
     strip.line, strip.halo = line, halo
-    slot.strip = strip
     return strip
+end
+local function Strip(slot)
+    slot.strip = slot.strip or NewBacking(slot)
+    return slot.strip
+end
+
+-- One list (WSG, AB, the world): the consumables' own backing on the bar's
+-- other side (Cooldowns.lua; width: to the last icon's end, 0: none).
+local function PlaceSideStrip(slot, width)
+    local strip = slot.sideStrip
+    if width == 0 then
+        if strip then strip:Hide() end
+        return
+    end
+    if not strip then
+        strip = NewBacking(slot)
+        strip.line:Hide()
+        strip.halo:Hide()
+        slot.sideStrip = strip
+    end
+    local from = STRIP_START - STRIP_PAD
+    strip:ClearAllPoints()
+    strip:SetSize(width + STRIP_PAD - from, IconSize() + 2 * STRIP_PAD)
+    if slot.mirrored then
+        strip:SetPoint("LEFT", slot.cell, "RIGHT", from, 0)
+    else
+        strip:SetPoint("RIGHT", slot.cell, "LEFT", -from, 0)
+    end
+    strip:Show()
 end
 
 local function PlaceStrip(slot)
@@ -618,14 +648,6 @@ local function PlaceAuras(slot)
             end
         end
     end
-    parts.ccIcon:ClearAllPoints()
-    if slot.mirrored then
-        parts.ccIcon:SetPoint("RIGHT", slot.cell, "LEFT", -(parts.ccOffset or ICON_GAP), 0)
-    elseif slot.rightList then -- (L: the right BG list's icons all go right, past the strip)
-        parts.ccIcon:SetPoint("LEFT", slot.cell, "RIGHT", parts.ccOffset or ICON_GAP, 0)
-    else
-        parts.ccIcon:SetPoint("RIGHT", slot.cell, "LEFT", -ICON_GAP, 0)
-    end
     PlaceStrip(slot)
 end
 
@@ -647,15 +669,16 @@ local function Show(slot, debuffs, buffs, cc, ccIcon)
         x = x + size + 1
         ShowIcon(icon, aura)
     end
+    if ccIcon then -- (L: crowd control first, in a red edge)
+        ccIcon.edge = CC_EDGE
+        Place(ccIcon)
+    end
     for _, aura in ipairs(debuffs) do Place(aura) end
     if #debuffs > 0 then x = x - 1 + ICON_GAP end
     for _, aura in ipairs(buffs) do Place(aura) end
     for i = used + 1, #icons do
         if icons[i]:IsShown() or icons[i].auraName then HideIcon(icons[i]) end
     end
-    -- (mirrored: past the strip)
-    parts.ccOffset = (parts.lastX or (room > 0 and room) or 0) + STRIP_PAD + ICON_GAP
-    if ccIcon then ShowIcon(parts.ccIcon, ccIcon) else HideIcon(parts.ccIcon) end
     PlaceAuras(slot)
     if cc then ShowCrowdControlBar(slot, parts.ccBar, cc) else HideCrowdControlBar(parts.ccBar) end
 end
@@ -671,7 +694,6 @@ local function ShiftAuras(slot, room, old)
             if icon.offset then icon.offset = icon.offset + delta end
         end
         if parts.lastX then parts.lastX = parts.lastX + delta end
-        parts.ccOffset = (parts.lastX or (room > 0 and room) or 0) + STRIP_PAD + ICON_GAP
         PlaceAuras(slot)
     else
         PlaceStrip(slot)
@@ -808,4 +830,4 @@ ns.aurasPorted = true -- (List.lua keeps the icons' room)
 ns.UpdateAuras, ns.UpdateSlot, ns.StyleAuras = UpdateAuras, UpdateSlot, StyleAuras
 ns.ShowSampleAuras, ns.PrintAuras, ns.PlaceAuras = ShowSampleAuras, PrintAuras, PlaceAuras
 ns.NewAuraIcon, ns.StyleAuraIcon, ns.ShowAuraIcon, ns.HideAuraIcon = NewIcon, StyleIcon, ShowIcon, HideIcon -- (Cooldowns.lua)
-ns.ShiftAuras, ns.STRIP_START = ShiftAuras, STRIP_START
+ns.ShiftAuras, ns.STRIP_START, ns.PlaceSideStrip = ShiftAuras, STRIP_START, PlaceSideStrip

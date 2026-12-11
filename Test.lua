@@ -284,6 +284,18 @@ end
 
 local ticker -- (a timer, not per frame)
 
+-- (L) the mouse wheel sizes the frames anywhere over them in config mode:
+-- the gaps between bars and the icon strips too. One frame under the list
+-- (the bars and strips take no wheel of their own: it falls through to it).
+local WHEEL_MARGIN = 320
+local wheel = CreateFrame("Frame", nil, ns.grid)
+wheel:SetPoint("TOPLEFT", -WHEEL_MARGIN, 20)
+wheel:SetPoint("BOTTOMRIGHT", WHEEL_MARGIN, -20)
+wheel:SetFrameLevel(ns.grid:GetFrameLevel())
+wheel:EnableMouseWheel(true)
+wheel:SetScript("OnMouseWheel", function(_, delta) if ns.WheelScale then ns.WheelScale(delta) end end)
+wheel:Hide()
+
 local function ParkSamples()
     for _, cells in ipairs({ worldCells, bgCells }) do
         for _, sample in ipairs(cells) do
@@ -310,6 +322,7 @@ local function EndTest()
     if ticker then ticker:Cancel() ticker = nil end
     ParkSamples()
     wipe(samples)
+    wheel:Hide()
     if ns.UseProfile then ns.UseProfile(ns.InBG and ns.InBG()) end -- (the frames for where you are)
     if ns.UseBGScale then ns.UseBGScale(ns.BGKind()) end
     Layout()
@@ -326,6 +339,7 @@ local function StartTest(frozen)
     end
     state = ns.InBG and ns.InBG() and "BG" or "WORLD"
     ns.testing, ns.configuring = true, true
+    wheel:Show()
     if ns.UseProfile then ns.UseProfile(state == "BG") end
     if state == "BG" then bgSize = ns.db.bgPreview or bgSize end
     if ns.UseBGScale then ns.UseBGScale(ns.BGKind(bgSize)) end

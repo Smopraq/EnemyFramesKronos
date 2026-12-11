@@ -17,7 +17,7 @@ local NewIcon, StyleIcon, ShowIcon, HideIcon = ns.NewAuraIcon, ns.StyleAuraIcon,
 local IconSize, STRIP_START = ns.IconSize, ns.STRIP_START -- (STRIP_START: the first icon in the strip beside the bar, Auras.lua)
 if not (NewIcon and IconSize and STRIP_START) then return end -- (a file before this one didn't load)
 
-local MAX_COOLDOWNS = 4 -- icons beside one bar, the soonest back first
+local MAX_COOLDOWNS = 4 -- icons on one side of a bar, the soonest back first
 local PLAYER = COMBATLOG_OBJECT_TYPE_PLAYER or 0x400
 local HOSTILE = COMBATLOG_OBJECT_REACTION_HOSTILE or 0x40
 local band, GetTime = bit.band, GetTime
@@ -186,21 +186,25 @@ local ITEMS = {
     [4069] = { "EXPLOSIVE" }, -- Big Iron Bomb
 }
 
--- byName[spell name] = { id, seconds, group, icon, key, buff, own }; key:
--- what a cast puts on cooldown (the shared category, or the name).
+-- byName[spell name] = { id, seconds, group, icon, key, buff, own, kind };
+-- key: what a cast puts on cooldown (the shared category, or the name).
+-- kind (L: tell them apart): "CONSUME" (potions, healthstones, runes),
+-- "ENGI" (explosives, engineering trinkets) or "MAJOR" (class cooldowns,
+-- PvP trinkets).
+local ENGINEERING = { [13120] = true } -- Net-o-Matic
 local byName = {}
 for id, spell in pairs(SPELLS) do
     local name, _, icon = GetSpellInfo(id)
     if name then
         byName[name] = { id = id, name = name, seconds = spell[1], group = spell[2], icon = icon,
-            key = type(spell[2]) == "number" and spell[2] or name }
+            key = type(spell[2]) == "number" and spell[2] or name, kind = ENGINEERING[id] and "ENGI" or "MAJOR" }
     end
 end
 for id, item in pairs(ITEMS) do
     local name, _, icon = GetSpellInfo(id)
     if name then
         byName[name] = { id = id, name = name, seconds = GROUPS[item[1]], icon = icon, key = item[1],
-            buff = item[2], own = item[3] }
+            buff = item[2], own = item[3], kind = item[1] == "EXPLOSIVE" and "ENGI" or "CONSUME" }
     end
 end
 
@@ -224,8 +228,7 @@ local function Parts(slot)
     holder:SetAllPoints(slot.cell)
     holder:SetFrameLevel(slot.health:GetFrameLevel() + 14) -- (with the auras: above the bar, its glows, text and cast bar)
     holder:SetIgnoreParentAlpha(true) -- (an out-of-sight row is dimmed; its cooldowns stay bright)
-    parts = { holder = holder, icons = {} }
-    for i = 1, MAX_COOLDOWNS do parts.icons[i] = NewIcon(holder) end
+    parts = { holder = holder, icons = {} } -- (icons made as they're needed: Show)
     slot.cooldowns = parts
     return parts
 end
@@ -235,20 +238,14 @@ end
 local function Room(slot) return slot.cooldownRoom or 0 end
 
 -- An icon on its side of the bar: rightward, or leftward in a mirrored
--- list (the left one of two BG lists; List.lua flips it on a layout change).
-local function Anchor(slot, icon)
+-- list (the left one of two BG lists); other: the other side (consumables
+-- in one list).
+local function Anchor(slot, icon, x, other)
     icon:ClearAllPoints()
-    if slot.mirrored then
-        icon:SetPoint("RIGHT", slot.cell, "LEFT", -icon.cooldownX, 0)
+    if (slot.mirrored and true or false) ~= other then
+        icon:SetPoint("RIGHT", slot.cell, "LEFT", -x, 0)
     else
-        icon:SetPoint("LEFT", slot.cell, "RIGHT", icon.cooldownX, 0)
-    end
-end
-local function PlaceCooldowns(slot)
-    local parts = slot.cooldowns
-    if not parts then return end
-    for _, icon in ipairs(parts.icons) do
-        if icon.cooldownX then Anchor(slot, icon) end
+        icon:SetPoint("LEFT", slot.cell, "RIGHT", x, 0)
     end
 end
 
@@ -266,7 +263,11 @@ local function Order(a, b)
     return a.expiration < b.expiration
 end
 local sorted = {}
-local ACTIVE_GLOW = { 0.25, 1, 0.35 } -- (bright green, the icon's own soft inner glow)
+-- (L: tell the kinds apart) consumables green, engineering orange: a 1 px
+-- edge, and while its effect lasts a soft inner glow too. Class cooldowns
+-- keep the black edge.
+local EDGES = { CONSUME = { 0.2, 0.85, 0.3 }, ENGI = { 1, 0.55, 0.1 } }
+local left, right = {}, {}
 
 -- list: cooldowns as ShowIcon takes them (name, icon, duration, expiration,
 -- loop, frozen), plus active (its effect is on the enemy). A cooldown whose
@@ -281,25 +282,43 @@ local function Show(slot, list)
     if #sorted == 0 and not slot.cooldowns then return end
     local parts = Parts(slot)
     table.sort(sorted, Order)
-    local size = IconSize()
-    local count = math.min(#sorted, MAX_COOLDOWNS)
-    for i, icon in ipairs(parts.icons) do
-        if i <= count then
-            if icon.cooldownSize ~= size then
-                StyleIcon(icon, size)
-                icon.cooldownSize = size
-            end
-            icon.cooldownX = STRIP_START + (i - 1) * (size + 1)
-            Anchor(slot, icon)
-            ShowIcon(icon, sorted[i]) -- (no glow unless it's a dispel type)
-            if sorted[i].active then
-                icon.glow:SetGlowColor(ACTIVE_GLOW[1], ACTIVE_GLOW[2], ACTIVE_GLOW[3], 0.9)
-                icon.glow:Show()
-            end
-        elseif icon:IsShown() then
-            HideIcon(icon)
+    -- (L) one list (WSG, AB, the world): consumables and engineering on the
+    -- bar's other side, class cooldowns with the debuffs. Two lists (AV):
+    -- all of them in the strip on the outer side.
+    local split = not (slot.mirrored or slot.rightList)
+    wipe(left)
+    wipe(right)
+    for _, cd in ipairs(sorted) do
+        local side = (split and cd.kind ~= "MAJOR" and cd.kind ~= nil) and left or right
+        if #side < MAX_COOLDOWNS then side[#side + 1] = cd end
+    end
+    local size, icons, used = IconSize(), parts.icons, 0
+    local function Place(cd, index, other)
+        used = used + 1
+        local icon = icons[used]
+        if not icon then
+            icon = NewIcon(parts.holder)
+            icons[used] = icon
+        end
+        if icon.cooldownSize ~= size then
+            StyleIcon(icon, size)
+            icon.cooldownSize = size
+        end
+        Anchor(slot, icon, STRIP_START + (index - 1) * (size + 1), other)
+        cd.edge = EDGES[cd.kind]
+        ShowIcon(icon, cd) -- (no glow unless it's a dispel type)
+        if cd.active and cd.edge then
+            icon.glow:SetGlowColor(cd.edge[1], cd.edge[2], cd.edge[3], 0.9)
+            icon.glow:Show()
         end
     end
+    for i, cd in ipairs(right) do Place(cd, i, false) end
+    for i, cd in ipairs(left) do Place(cd, i, true) end
+    for i = used + 1, #icons do
+        if icons[i]:IsShown() then HideIcon(icons[i]) end
+    end
+    if ns.PlaceSideStrip then ns.PlaceSideStrip(slot, #left > 0 and STRIP_START + #left * (size + 1) - 1 or 0) end
+    local count = #right
     SetRoom(slot, count > 0 and STRIP_START + count * (size + 1) - 1 or 0)
 end
 
@@ -348,17 +367,17 @@ local function Used(player, spell, now)
         end
     end
     local cd = { name = spell.name, icon = spell.icon, duration = spell.seconds,
-        expiration = now + spell.seconds, group = spell.group }
+        expiration = now + spell.seconds, group = spell.group, kind = spell.kind }
     list[spell.key] = cd
     local function Later() Refresh(player) end
     if spell.buff then -- (its effect on them first, glowing; then this cooldown)
         cd.effect = { name = spell.name, icon = spell.icon, duration = spell.buff,
-            expiration = now + spell.buff, active = true }
+            expiration = now + spell.buff, active = true, kind = spell.kind }
         C_Timer.After(spell.buff + 0.05, Later)
     end
     if spell.own then -- (the item's own, longer cooldown: a second icon)
         list[spell.name] = { name = spell.name, icon = spell.icon, duration = spell.own,
-            expiration = now + spell.own }
+            expiration = now + spell.own, kind = spell.kind }
         C_Timer.After(spell.own + 0.05, Later)
     end
     Refresh(player)
@@ -418,8 +437,10 @@ local function ShowSampleCooldowns(sample, class, index, still)
         local function Add(spec) -- { spell ID, seconds left, seconds (from SPELLS if nil), active }
             local name, _, icon = GetSpellInfo(spec[1])
             local seconds = spec[3] or SPELLS[spec[1]][1]
+            local known = name and byName[name]
             list[#list + 1] = { name = name, icon = icon, duration = seconds, expiration = now + spec[2],
-                loop = not still or nil, frozen = still and spec[2] or nil, active = spec[4] }
+                loop = not still or nil, frozen = still and spec[2] or nil, active = spec[4],
+                kind = known and known.kind or "MAJOR" }
         end
         for _, spec in ipairs(specs) do Add(spec) end
         local third = index % 3
@@ -430,4 +451,4 @@ local function ShowSampleCooldowns(sample, class, index, still)
 end
 
 ns.UpdateCooldowns, ns.CooldownRoom, ns.ShowSampleCooldowns = UpdateCooldowns, Room, ShowSampleCooldowns
-ns.PlaceCooldowns = PlaceCooldowns -- (List.lua: a row moved to the other side)
+ns.PlaceCooldowns = UpdateCooldowns -- (List.lua: a row moved to the other side, or into one or two lists)
