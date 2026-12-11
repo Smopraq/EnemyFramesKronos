@@ -100,6 +100,9 @@ local function BGProfile()
         if bg[key] == nil then bg[key] = value end
     end
     if bg.aggroSize > 3 then bg.aggroSize = 3 end -- (Thickness is 1 to 3 px now)
+    -- Arrangement's raid grid and columns were dropped (L: one list for
+    -- Warsong Gulch and Arathi Basin, two close lists for Alterac Valley).
+    if bg.bgArrange ~= "ONE" and bg.bgArrange ~= "TWO" then bg.bgArrange = "AUTO" end
     return bg
 end
 

@@ -242,6 +242,9 @@ local function ShowSamples()
             cell:RegisterForDrag("LeftButton")
             cell:SetScript("OnDragStart", function() ns.title:GetScript("OnDragStart")(ns.title) end)
             cell:SetScript("OnDragStop", function() ns.title:GetScript("OnDragStop")(ns.title) end)
+            -- The mouse wheel over a sample: the frames' size (Shift: fine steps).
+            cell:EnableMouseWheel(true)
+            cell:SetScript("OnMouseWheel", function(_, delta) if ns.WheelScale then ns.WheelScale(delta) end end)
             cells[i] = sample
         end
         if enemy[17] and ns.db.bgOutOfSight == "HIDE" then

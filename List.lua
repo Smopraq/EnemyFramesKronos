@@ -136,21 +136,43 @@ end
 -- from), so a spot doesn't move when the count changes: the bar's top point,
 -- the frame point it hangs from, and the offsets. The click buttons use it
 -- too (Targeting.lua).
--- Bars per column. Battleground frames: Raid grid (5 columns, like raid
--- frames), One list, or Columns (the Bars per column setting). ns.shownCount
--- is the listed count (Layout sets it before placing anything).
+-- Battleground frames (Arrangement): one list, or two lists side by side
+-- (Auto: two only for more than 20 players, Alterac Valley). ns.shownCount is
+-- the listed count (Layout sets it before placing anything).
+local TWO_GAP = 4 -- (between the two lists' bars)
+local function TwoLists()
+    if not ns.bgProfile then return false end
+    local arrange = ns.db.bgArrange
+    return arrange == "TWO" or (arrange ~= "ONE" and (ns.shownCount or 0) > 20)
+end
+
+-- Bars per column.
 local function Rows()
     if ns.bgProfile then
-        local arrange = ns.db.bgArrange
-        if arrange == "GRID" then return 5 end -- (columns of 5, like raid groups)
-        if arrange == "ONE" then return 40 end
+        if TwoLists() then return math.max(1, math.ceil((ns.shownCount or 1) / 2)) end
+        return 40
     end
     return ns.db.rows
+end
+
+-- Two lists: the bars close together in the middle, the left list's
+-- debuffs on its left (slot.mirrored, Auras.lua), the right list's on its
+-- right. total: the whole width.
+local function TwoSpot(index, height, rows, up, leftward, titleRoom)
+    local frameWidth = FrameSize()
+    local room = IconRoom()
+    local column, row = math.floor((index - 1) / rows), (index - 1) % rows
+    local x = room + column * (frameWidth + TWO_GAP)
+    if leftward then x = x + frameWidth - (2 * room + 2 * frameWidth + TWO_GAP) end
+    local side = leftward and "RIGHT" or "LEFT"
+    local y = up and (titleRoom + (row + 1) * height - ns.db.spacing) or -(titleRoom + row * height)
+    return "TOP" .. side, (up and "BOTTOM" or "TOP") .. side, x, y, column == 0
 end
 
 local function Spot(index, width, height)
     local rows, up, leftward = Rows(), ns.db.rowGrowth == "UP", ns.db.columnGrowth == "LEFT"
     local titleRoom = TitleShown() and TITLE or 0
+    if TwoLists() then return TwoSpot(index, height, rows, up, leftward, titleRoom) end
     local column, row = math.floor((index - 1) / rows), (index - 1) % rows
     local side = leftward and "RIGHT" or "LEFT"
     local x = leftward and -(column * width + IconRoom()) or column * width
@@ -169,15 +191,29 @@ local function PlaceList(list, frame, label, name, width, height, left, count)
         local slot = list[index]
         if slot then
             bars = bars + 1
-            local point, relPoint, x, y = Spot(index, width, height)
+            local point, relPoint, x, y, mirrored = Spot(index, width, height)
             slot.cell:ClearAllPoints()
             slot.cell:SetPoint(point, frame, relPoint, x, y)
+            mirrored = mirrored or nil
+            if slot.mirrored ~= mirrored then
+                slot.mirrored = mirrored
+                if ns.PlaceAuras then ns.PlaceAuras(slot) end -- (debuffs to the other side)
+            end
             Reveal(slot.cell)
         end
     end
     label:ClearAllPoints()
-    label:SetPoint(GridCorner(), ns.db.columnGrowth == "LEFT" and -IconRoom() or 0, 0)
     label:SetText(ns.db.showCount and bars > 0 and ("%s (%d)"):format(name, bars) or name)
+    if TwoLists() then -- (the title over the left list's bars)
+        local frameWidth = FrameSize()
+        local room, leftward = IconRoom(), ns.db.columnGrowth == "LEFT"
+        label:SetPoint(GridCorner(), leftward and -(room + frameWidth + TWO_GAP) or room, 0)
+        if count > 0 then
+            frame:SetSize(2 * room + 2 * frameWidth + TWO_GAP, titleRoom + rowsShown * height - ns.db.spacing)
+        end
+        return
+    end
+    label:SetPoint(GridCorner(), ns.db.columnGrowth == "LEFT" and -IconRoom() or 0, 0)
     if count > 0 then
         frame:SetSize(columns * width - ns.db.spacing - left, titleRoom + rowsShown * height - ns.db.spacing)
     end
@@ -214,6 +250,7 @@ local function Layout()
     local main, casters, count = shown, {}, nil
     local clicking = ns.clicking and not ns.testing
     if clicking then main, count = ns.ArrangeForClicks(shown) end -- (in combat bars go to their name's spot)
+    ns.shownCount = count or #main -- (with empty spots: two lists split it in half)
     if ns.db.castersOwnList and not ns.clicking then
         main = {}
         for _, slot in ipairs(shown) do

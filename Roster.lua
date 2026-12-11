@@ -65,6 +65,7 @@ local function StyleStandIn(row, name, class)
     row.health:SetValue(1)
     row.health:SetStatusBarColor(0.35, 0.35, 0.38)
     row.health:SetAlpha(ns.FADED or 0.4)
+    row.aggro:SetAlpha(0) -- (no aggro mark: nothing is known about a player out of sight)
     row.cell:SetAlpha(0.6) -- not visible now
     row.top:SetAlpha(0.75) -- (the text ignores the cell's alpha)
 end

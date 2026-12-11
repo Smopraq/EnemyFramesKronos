@@ -510,6 +510,30 @@ local function StyleAuras(slot)
     parts.styled = true
 end
 
+-- Where the icons go: right of the bar, crowd control's icon left of it;
+-- mirrored (the left one of two battleground lists, List.lua): the icons
+-- left of the bar, crowd control's icon past them.
+local function PlaceAuras(slot)
+    local parts = slot.auras
+    if not parts then return end
+    for _, icon in ipairs(parts.icons) do
+        if icon.offset then
+            icon:ClearAllPoints()
+            if slot.mirrored then
+                icon:SetPoint("RIGHT", slot.cell, "LEFT", -icon.offset, 0)
+            else
+                icon:SetPoint("LEFT", slot.cell, "RIGHT", icon.offset, 0)
+            end
+        end
+    end
+    parts.ccIcon:ClearAllPoints()
+    if slot.mirrored then
+        parts.ccIcon:SetPoint("RIGHT", slot.cell, "LEFT", -(parts.ccOffset or ICON_GAP), 0)
+    else
+        parts.ccIcon:SetPoint("RIGHT", slot.cell, "LEFT", -ICON_GAP, 0)
+    end
+end
+
 -- Right of the bar: debuffs, then the buffs; crowd control's icon left of
 -- it. All centered on the bar's height.
 local function Show(slot, debuffs, buffs, cc, ccIcon)
@@ -521,8 +545,7 @@ local function Show(slot, debuffs, buffs, cc, ccIcon)
     local function Place(aura)
         used = used + 1
         local icon = icons[used]
-        icon:ClearAllPoints()
-        icon:SetPoint("LEFT", slot.cell, "RIGHT", x, 0)
+        icon.offset = x
         x = x + size + 1
         ShowIcon(icon, aura)
     end
@@ -532,13 +555,9 @@ local function Show(slot, debuffs, buffs, cc, ccIcon)
     for i = used + 1, #icons do
         if icons[i]:IsShown() or icons[i].auraName then HideIcon(icons[i]) end
     end
-    if ccIcon then
-        parts.ccIcon:ClearAllPoints()
-        parts.ccIcon:SetPoint("RIGHT", slot.cell, "LEFT", -ICON_GAP, 0)
-        ShowIcon(parts.ccIcon, ccIcon)
-    else
-        HideIcon(parts.ccIcon)
-    end
+    parts.ccOffset = x + ICON_GAP - 1 -- (mirrored: past the debuffs)
+    if ccIcon then ShowIcon(parts.ccIcon, ccIcon) else HideIcon(parts.ccIcon) end
+    PlaceAuras(slot)
     if cc then ShowCrowdControlBar(slot, parts.ccBar, cc) else HideCrowdControlBar(parts.ccBar) end
 end
 
@@ -669,4 +688,4 @@ end
 
 ns.aurasPorted = true -- (List.lua keeps the icons' room)
 ns.UpdateAuras, ns.UpdateSlot, ns.StyleAuras = UpdateAuras, UpdateSlot, StyleAuras
-ns.ShowSampleAuras, ns.PrintAuras = ShowSampleAuras, PrintAuras
+ns.ShowSampleAuras, ns.PrintAuras, ns.PlaceAuras = ShowSampleAuras, PrintAuras, PlaceAuras

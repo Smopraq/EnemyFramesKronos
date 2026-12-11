@@ -651,8 +651,8 @@ local PAGES = {
     { "Battleground", {
         { "header", "Battleground frames" },
         { "dropdown", { key = "bgArrange", label = "Arrangement", when = BG, apply = ApplyListed,
-            choices = { { "GRID", "Raid grid (groups of 5)" }, { "COLUMNS", "Columns (Bars per column)" }, { "ONE", "One list" } },
-            tip = "How the enemy team is laid out: columns of 5 like raid groups, columns as long as Bars per column (Layout), or one long list." .. BG_TIP } },
+            choices = { { "AUTO", "One list, two in Alterac Valley" }, { "ONE", "Always one list" }, { "TWO", "Always two lists" } },
+            tip = "One list of enemy players, or two lists side by side with their debuffs on the outer sides. The first choice uses two lists only for more than 20 players." .. BG_TIP } },
         { "dropdown", { key = "bgSort", label = "Sort by", when = BG, apply = ApplyListed,
             choices = { { "CLASS", "Class" }, { "NAME", "Name" }, { "HEALTH", "Lowest health first" }, { "JOIN", "Order they joined" } },
             tip = "The order of the enemy players. With Lowest health first, players out of sight go last." .. BG_TIP } },
@@ -1013,7 +1013,7 @@ local function BuildBar()
     end)
     bar.done = BarButton("Done", function() if ns.EndTest then ns.EndTest() end end)
     local hint = Text(bar, "GameFontHighlight", LOOK.muted, 11)
-    hint:SetText("Drag the title to move the frames")
+    hint:SetText("Drag the bars to move them, scroll to size them")
     bar.hint = hint
     bar.title = title
 end
@@ -1068,6 +1068,31 @@ function ns.RefreshSettings()
     end
 end
 ns.OnTestToggled = ns.RefreshSettings -- (Test.lua calls it)
+
+-- Config mode: the mouse wheel over the sample bars sizes the frames (the
+-- Scale setting), 5% a notch, 1% with Shift. The config bar shows the size
+-- for a moment where its hint is.
+local hintBack
+function ns.WheelScale(delta)
+    local step = IsShiftKeyDown() and 0.01 or 0.05
+    local value = math.max(0.5, math.min(2, math.floor((ns.db.frameScale + delta * step) * 100 + 0.5) / 100))
+    if value == ns.db.frameScale then return end
+    ns.db.frameScale = value
+    ApplyScale()
+    if window and window:IsShown() then RefreshAll() end
+    if bar and bar:IsShown() then
+        bar.hint:SetText(("Size %d%%"):format(math.floor(value * 100 + 0.5)))
+        Color(bar.hint, LOOK.accent)
+        hintBack = GetTime() + 1.5
+        C_Timer.After(1.6, function()
+            if hintBack and GetTime() >= hintBack then
+                hintBack = nil
+                bar.hint:SetText("Drag the bars to move them, scroll to size them")
+                Color(bar.hint, LOOK.muted)
+            end
+        end)
+    end
+end
 
 local function ToggleSettings()
     if not window then BuildWindow() end
