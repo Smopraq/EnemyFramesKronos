@@ -152,8 +152,9 @@ local function ShowSampleLife(sample, enemy, state)
     local shown = ns.db.barColor == "HEALTH"
     ShowGradient(sample.health, shown)
     if shown then
-        sample.health.gradient.mid:SetAlpha(math.min(1, 2 * (1 - health)))
-        sample.health.gradient.low:SetAlpha(math.max(0, 1 - 2 * health))
+        local see = sample.seeAlpha or 1 -- (a cast behind the bar, Frames.lua SeeThrough)
+        sample.health.gradient.mid:SetAlpha(math.min(1, 2 * (1 - health)) * see)
+        sample.health.gradient.low:SetAlpha(math.max(0, 1 - 2 * health) * see)
     end
     sample.hp:SetText(ShortNumber(health * enemy[11]))
     ShowAggro(sample, target == true)

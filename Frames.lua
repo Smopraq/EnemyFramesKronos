@@ -416,21 +416,18 @@ end
 -- flashes while it can be interrupted.
 local function NewCastBar(slot)
     local frame = NewFrame("Frame", slot.cell)
-    frame:SetFrameLevel(slot.health:GetFrameLevel() + 10) -- over the text (+ 8) and the aggro mark
-    frame:Hide()
+    frame:Hide() -- (its frame levels: PlaceCastBar)
+    -- Dark under all of it, the icon's square too: behind the bar, the health
+    -- bar's own background makes way for it (SeeThrough).
+    local back = frame:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints()
+    back:SetColorTexture(unpack(CAST_BACK))
     -- flash's alpha shows the glow; the glow's own alpha flashes.
     local flash = NewFrame("Frame", frame)
     flash:SetAllPoints()
-    flash:SetFrameLevel(frame:GetFrameLevel())
     -- (No important-cast atlas in 1.14.2: the soft glow, in gold, around the
     -- cast bar; a flat box around it looked crude.)
     local glow = NewGlow(flash, frame, 1, 0.85, 0.35, 1, 5, true, true) -- (inside the cast bar, over its fill)
-    local icon = frame:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT")
-    icon:SetPoint("BOTTOMLEFT")
-    local shield = frame:CreateTexture(nil, "ARTWORK", nil, 1)
-    shield:SetAtlas("nameplates-InterruptShield")
-    shield:SetAllPoints(icon)
     local bar = NewFrame("StatusBar", frame)
     bar:SetStatusBarTexture(CAST_TEXTURE)
     local background = bar:CreateTexture(nil, "BACKGROUND")
@@ -445,21 +442,30 @@ local function NewCastBar(slot)
     local spark = bar:CreateTexture(nil, "OVERLAY")
     spark:SetTexture(CAST_SPARK)
     spark:SetBlendMode("ADD")
-    local text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- (sized in ApplyStyle)
+    -- The icon and the words on their own frame, over the fill and its glow:
+    -- behind the bar (PlaceCastBar) they stay over the health bar.
+    local front = NewFrame("Frame", frame)
+    front:SetAllPoints(bar)
+    local icon = front:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", frame)
+    icon:SetPoint("BOTTOMLEFT", frame)
+    local shield = front:CreateTexture(nil, "ARTWORK", nil, 1)
+    shield:SetAtlas("nameplates-InterruptShield")
+    shield:SetAllPoints(icon)
+    local text = front:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- (sized in ApplyStyle)
     text:SetJustifyH("LEFT")
     text:SetWordWrap(false)
     -- Who is casting: the bar covers the enemy's name, so it's under the
     -- spell's, small and gray (PlaceTwoLines).
-    local who = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local who = front:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     who:SetJustifyH("LEFT")
     who:SetWordWrap(false)
     who:SetTextColor(0.93, 0.93, 0.95)
     -- Seconds left, in yellow at the right end (the ticker counts it down).
-    local timer = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local timer = front:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     timer:SetPoint("RIGHT", -3, 0)
     timer:SetTextColor(1, 0.82, 0)
-    flash:SetFrameLevel(bar:GetFrameLevel() + 1) -- (the inner glow over the fill)
-    return { frame = frame, flash = flash, glow = glow, icon = icon, shield = shield, bar = bar, background = background,
+    return { frame = frame, flash = flash, front = front, glow = glow, icon = icon, shield = shield, bar = bar, background = background,
         grayBackground = grayBackground, grayFill = grayFill, spark = spark, text = text, who = who, timer = timer }
 end
 
@@ -482,6 +488,31 @@ local function PlaceTwoLines(text, who, timer, height)
     who:SetShown(two)
 end
 
+-- The cast bar behind the health bar (Cast bar position "Behind the bar").
+local function Behind()
+    return ns.db.castPosition == "BEHIND" and ns.db.style ~= "TOT"
+end
+
+-- While a cast runs behind the bar: the bar's dark background goes, its fill
+-- lets the cast show through (Health see-through while casting), and its text
+-- makes way for the spell's, as the cast bar over the bar covers it.
+local function SeeThrough(slot)
+    local frame = slot.cast.frame
+    local on = Behind() and frame:IsShown() and frame:GetAlpha() > 0
+    local alpha = on and 1 - ns.db.castSeeThrough or 1
+    local r, g, b = slot.health:GetStatusBarColor()
+    slot.health:SetStatusBarColor(r, g, b, alpha) -- (a color sets the alpha too, so every time)
+    local old = slot.seeAlpha or 1
+    if old ~= alpha then -- (the By health color's layers: their alpha shows the health, UpdateGradient)
+        slot.seeAlpha = alpha
+        for _, layer in pairs(slot.health.gradient) do layer:SetAlpha(layer:GetAlpha() / old * alpha) end
+    end
+    local tot = ns.db.style == "TOT"
+    slot.backing:SetShown(not tot and not on)
+    slot.background:SetShown(not tot and not on)
+    slot.textLayer:SetAlpha(on and 0 or 1)
+end
+
 -- The room a cast bar under the bar takes, so the next row starts below it.
 local function CastRoom()
     if ns.db.showCasts and ns.db.castPosition == "BELOW" then return ns.db.castHeight + CAST_GAP end
@@ -500,12 +531,27 @@ local function PlaceCastBar(slot)
     elseif ns.db.style == "TOT" then
         frame:SetPoint("TOPLEFT", slot.cell, "TOPRIGHT", ICON_GAP, TOT.auraY - IconSize() - ICON_GAP)
         frame:SetWidth(TOT.castWidth)
-    else
+    else -- (over or behind: where the health bar is)
         height = ns.db.barHeight - 2
         frame:SetPoint("TOPLEFT", slot.cell, "TOPLEFT", 1, -1)
         frame:SetPoint("TOPRIGHT", slot.cell, "TOPRIGHT", -1, -1)
     end
     frame:SetHeight(height)
+    -- Behind the bar: the cast bar under the health bar (health + 4 over the
+    -- cell, NewCell), its icon and words over the bar's text (+ 8).
+    local level = slot.health:GetFrameLevel()
+    if Behind() then
+        frame:SetFrameLevel(level - 3)
+        cast.bar:SetFrameLevel(level - 2)
+        cast.flash:SetFrameLevel(level - 1)
+        cast.front:SetFrameLevel(level + 9)
+    else
+        frame:SetFrameLevel(level + 9) -- over the text (+ 8) and the aggro mark, under the
+        cast.bar:SetFrameLevel(level + 9) -- crowd control bar (+ 12, Auras.lua)
+        cast.flash:SetFrameLevel(level + 10)
+        cast.front:SetFrameLevel(level + 11)
+    end
+    SeeThrough(slot)
     cast.icon:SetWidth(height)
     cast.icon:SetShown(ns.db.castIcon)
     cast.shield:SetShown(ns.db.castIcon)
@@ -567,6 +613,7 @@ local function NewCell()
     -- Everything shown is on the health bar: Blizzard's raid frames draw the
     -- bar at the frame's own level, which needs the protected SetUsingParentLevel.
     local health = NewFrame("StatusBar", cell)
+    health:SetFrameLevel(cell:GetFrameLevel() + 4) -- (room under it for a cast bar behind it, PlaceCastBar)
     health:SetPoint("TOPLEFT", 1, -1)
     health:SetPoint("BOTTOMRIGHT", -1, 1)
     health:SetStatusBarTexture("Interface\\RaidFrame\\Raid-Bar-Hp-Fill")
@@ -704,6 +751,7 @@ local function NewCell()
         selection = selection, marker = marker, focus = focus, hover = hover, classification = classification,
         targetName = targetName, targetYou = targetYou, info = info, hp = hp, healthText = healthText, lowHealth = lowHealth, lowHealthGlow = lowHealthGlow,
         lowHealthMask = lowHealthMask, backing = backing, background = background, totText = totText, level = level,
+        textLayer = text,
         tot = { frame = tot, portrait = portrait, glows = glows, target = targetGlow, power = power } }
     slot.cast = NewCastBar(slot)
     PlaceName(slot)
@@ -720,8 +768,7 @@ local function ApplyStyle(slot)
     slot.cell.roots = nil -- (Frames.lua Roots: the parts may change)
     slot.cell:SetSize(FrameSize())
     slot.tot.frame:SetShown(tot)
-    slot.backing:SetShown(not tot)
-    slot.background:SetShown(not tot)
+    SeeThrough(slot) -- (the backing and background, unless a cast runs behind the bar)
     slot.backing:SetAlpha(ns.db.backgroundAlpha)
     slot.background:SetAlpha(ns.db.backgroundAlpha)
     slot.selection:SetShown(not tot)
@@ -1063,7 +1110,7 @@ do
         local fraction = HealthFraction(slot.unit)
         for key in pairs(slot.health.gradient) do
             local alpha = GradientAlpha(key, fraction)
-            slot.health.gradient[key]:SetAlpha(alpha)
+            slot.health.gradient[key]:SetAlpha(alpha * (slot.seeAlpha or 1))
             if slot.plateBar then slot.plateBar.gradient[key]:SetAlpha(alpha) end
         end
     end
@@ -1225,6 +1272,7 @@ local casting = {} -- casting[slot] while its cast bar runs
 
 local function HideCast(slot)
     slot.cast.frame:Hide()
+    SeeThrough(slot)
     slot.cast.interrupted = nil
     casting[slot] = nil
 end
@@ -1268,6 +1316,7 @@ local function StartCast(slot, isChannel, text, texture, startTime, endTime, not
     if ns.db.castFlash then SetShownAlpha(cast.flash, notInterruptible, true) else cast.flash:SetAlpha(0) end
     if ns.db.castOnlyInterruptible then SetShownAlpha(cast.frame, notInterruptible, true) else cast.frame:SetAlpha(1) end
     cast.frame:Show()
+    SeeThrough(slot)
     casting[slot] = true
     castTicker:Show()
 end
@@ -1317,6 +1366,7 @@ local function ShowInterrupted(slot)
     cast.text:SetText(INTERRUPTED)
     cast.frame:SetAlpha(1)
     cast.frame:Show()
+    SeeThrough(slot)
     local run = {}
     cast.interrupted = run
     C_Timer.After(INTERRUPTED_SECONDS, function()
@@ -1402,7 +1452,7 @@ local function UpdateLook(slot)
     if slot.plateBar then ColorPlateBar(slot.plateBar, r, g, b) end
     local muted = ClickToTarget() and slot.plateBar and ns.db.style ~= "TOT"
     if muted then r, g, b = r * MUTED, g * MUTED, b * MUTED end
-    slot.health:SetStatusBarColor(r, g, b)
+    slot.health:SetStatusBarColor(r, g, b, slot.seeAlpha or 1)
     local gradient = ns.db.barColor == "HEALTH" and ns.db.style ~= "TOT"
     ShowGradient(slot.health, gradient, muted)
     if slot.plateBar then ShowGradient(slot.plateBar, gradient) end

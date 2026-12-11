@@ -9,7 +9,7 @@ Plan doc (older): https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
 Latest code tag: rollback/2026-11-23-13 (commit 4b676e3); handoff tags -14/-15/-16. Full history in git log.
 
 ## Current state (2026-12-11, thread "Build config mode and aggro fix")
-Latest code: see `git tag` (rollback/2026-12-11-8 = config mode + aggro fix; -14 = BG frame look).
+Latest code: see `git tag` (rollback/2026-12-11-8 = config mode + aggro fix; -14 = BG frame look; -15 = layout presets + Cast behind).
 rollback/2026-12-11-6 = last state before config mode.
 - BG roster (Roster.lua), GroupTarget.lua, Max bars, fades: built earlier,
   see git log. BG features untested in a BG (L avoids PvP).
@@ -48,9 +48,22 @@ rollback/2026-12-11-6 = last state before config mode.
   now Hide() the aggro mark, threat warning and low health glow
   (Roster.lua StyleStandIn; ShowStandInMarks for live samples).
   L wants enemy cooldowns emphasized next to the bar (own thread, not built).
-- Not done yet (agreed earlier, need L's go): layout presets including
-  "Cast behind"; cast-tracked enemy cooldowns; List.lua's per-frame
-  OnUpdate scripts (rule break, fix later).
+- Layout presets (rollback/2026-12-11-15, untested in game): Core.lua
+  PRESETS/PRESET_KEYS (Classic, Cast behind, Cast under, Compact, Big; each
+  sets barHeight, textSize, showInfo, spacing, castPosition, castHeight,
+  iconSize only). Picker: Settings > Layout "Preset" dropdown (shows Custom
+  when nothing matches; dropdown spec.get/spec.set) and the config bar's
+  "Preset: <name>" button (shared menu).
+- Cast bar position "Behind the bar" (castPosition BEHIND): health bar is
+  now cell level + 4; behind, the cast frame/bar/flash sit at health -3/-2/-1,
+  cast.front (icon, shield, spell name, who, timer) at health + 9. While it
+  casts (Frames.lua SeeThrough): backing + background hidden, health fill
+  alpha = 1 - castSeeThrough (slider "Health see-through", Cast bars tab,
+  0-90%, default 50%), gradient layers scaled by slot.seeAlpha, bar text
+  layer (slot.textLayer) hidden. Over the bar: cast levels health +9..+11,
+  under the crowd control bar (+12).
+- Not done yet (agreed earlier, need L's go): cast-tracked enemy
+  cooldowns; List.lua's per-frame OnUpdate scripts (rule break, fix later).
 
 ## Older notes (2026-11-23)
 

@@ -38,7 +38,22 @@ local RAID_HIGHLIGHTS = "Interface\\RaidFrame\\Raid-FrameHighlights"
 local AGGRO_COORDS = { 0.00781250, 0.55468750, 0.00781250, 0.27343750 }
 local TARGET_COORDS = { 0.00781250, 0.55468750, 0.28906250, 0.55468750 }
 local BACKGROUND_COLOR = COMPACT_UNIT_FRAME_FRIENDLY_HEALTH_COLOR_BG or CreateColor(0.1, 0.1, 0.1)
-local CAST_PLACES = { { "TOP", "Over the bar" }, { "BELOW", "Under the bar" } }
+local CAST_PLACES = { { "TOP", "Over the bar" }, { "BEHIND", "Behind the bar" }, { "BELOW", "Under the bar" } }
+-- Layout presets: each sets these keys, nothing else (Settings > Layout and
+-- the config mode bar). castHeight only counts with the cast bar under the bar.
+local PRESET_KEYS = { "barHeight", "textSize", "showInfo", "spacing", "castPosition", "castHeight", "iconSize" }
+local PRESETS = {
+    { "CLASSIC", "Classic", { barHeight = 24, textSize = 10, showInfo = true, spacing = 2, castPosition = "TOP",
+        castHeight = 12, iconSize = 1 } },
+    { "BEHIND", "Cast behind", { barHeight = 24, textSize = 10, showInfo = true, spacing = 2, castPosition = "BEHIND",
+        castHeight = 12, iconSize = 1 } },
+    { "UNDER", "Cast under", { barHeight = 24, textSize = 10, showInfo = true, spacing = 2, castPosition = "BELOW",
+        castHeight = 12, iconSize = 1 } },
+    { "COMPACT", "Compact", { barHeight = 18, textSize = 10, showInfo = false, spacing = 1, castPosition = "BEHIND",
+        castHeight = 12, iconSize = 0.8 } },
+    { "BIG", "Big", { barHeight = 32, textSize = 13, showInfo = true, spacing = 2, castPosition = "BELOW",
+        castHeight = 16, iconSize = 1 } },
+}
 local CAST_GAP = 1
 local INTERRUPTED_SECONDS = 1
 local SOUNDS = {
@@ -104,7 +119,7 @@ local defaults = {
     giantPlates = false, showIdle = false, groupCombatOnly = false, instancesOnly = false, showDebuffs = true,
     showDispellable = true, aggroStyle = "SOFT", aggroOn = "YOU", aggroSize = 2,
     markerPosition = "NAME", markerSize = 14, showCC = true, ccBreakableOnly = true, debuffsFrom = "MINE",
-    showCasts = true, castPosition = "TOP", castHeight = 12, castText = true, castIcon = true, castFlash = true,
+    showCasts = true, castPosition = "TOP", castHeight = 12, castSeeThrough = 0.5, castText = true, castIcon = true, castFlash = true,
     castOnlyInterruptible = false, castersFirst = false, castersOwnList = false, castersPlace = "NEXT",
     showCount = true, rowGrowth = "DOWN", columnGrowth = "RIGHT",
     spacing = 2, showTargetOf = true, healthText = "NONE", lowHealthGlow = true, lowHealth = 0.2, showFocus = true,
@@ -295,6 +310,7 @@ ns.MAX_DISPEL, ns.CC_COLOR, ns.OFFSCREEN = MAX_DISPEL, CC_COLOR, OFFSCREEN
 ns.AGGRO_STYLES, ns.COLORS, ns.ColorRGB = AGGRO_STYLES, COLORS, ColorRGB
 ns.CORNER_LENGTH, ns.MARKER_TEXTURE, ns.MARKER_PLACES = CORNER_LENGTH, MARKER_TEXTURE, MARKER_PLACES
 ns.BACKGROUND_COLOR, ns.CAST_PLACES, ns.CAST_GAP = BACKGROUND_COLOR, CAST_PLACES, CAST_GAP
+ns.PRESETS, ns.PRESET_KEYS = PRESETS, PRESET_KEYS
 ns.INTERRUPTED_SECONDS, ns.SOUNDS, ns.SOUND_GAP = INTERRUPTED_SECONDS, SOUNDS, SOUND_GAP
 ns.CLASSIFICATION_ATLASES, ns.FOCUS_COLOR, ns.TARGET_SHARE = CLASSIFICATION_ATLASES, FOCUS_COLOR, TARGET_SHARE
 ns.HEALTH_TEXTS, ns.TOT, ns.defaults, ns.Active = HEALTH_TEXTS, TOT, defaults, Active

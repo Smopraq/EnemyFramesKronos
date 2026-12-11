@@ -129,6 +129,7 @@ local Help -- (The window) shows a setting's help line, or the default one
 -- After a change: every widget shows its value and whether it can be used.
 local function RefreshAll()
     for _, widget in ipairs(widgets) do widget:Refresh() end
+    if ns.RefreshPresetButton then ns.RefreshPresetButton() end -- (the config mode bar's)
 end
 
 -- A click's sound, if this client has it.
@@ -428,21 +429,25 @@ local function NewDropdown(parent, spec)
     row.OnHover = function(_, on) Hover(on) end
     field:SetScript("OnEnter", function() Hover(true) Help(row.tip) end)
     field:SetScript("OnLeave", function() Hover(false) Help(nil) end)
+    -- spec.get and spec.set: a value that isn't one setting (Preset); get
+    -- returns nil for none of the choices.
+    local function Get() if spec.get then return spec.get() end return ns.db[row.key] end
     local function Pick(key)
-        if ns.db[row.key] == key then return end
-        ns.db[row.key] = key
+        if Get() == key then return end
+        if spec.set then spec.set(key) else ns.db[row.key] = key end
         Changed(row)
     end
     field:SetScript("OnClick", function()
         if menu and menu:IsShown() then
             CloseMenu()
         else
-            OpenMenu(field, spec.choices, ns.db[row.key], Pick)
+            OpenMenu(field, spec.choices, Get(), Pick)
         end
     end)
     row:SetScript("OnClick", function() field:Click() end)
     function row:Refresh()
-        shown:SetText(ChoiceLabel(spec.choices, ns.db[self.key]))
+        local value = Get()
+        shown:SetText(value == nil and (spec.none or "") or ChoiceLabel(spec.choices, value))
         ShowUsable(self, Usable(self))
     end
     return row
@@ -503,6 +508,37 @@ local BG_TIP = " Pick Battleground on the config bar (/efkc) to set it up."
 
 -- Class color on: Bar and Name and bar color the bars by class (Bar color:
 -- Class colors); Name leaves the bars hostile red.
+-- Layout presets (Core.lua PRESETS): the one the settings match, or nil
+-- (Custom). The cast bar's height only counts when it's under the bar.
+local PRESET_CHOICES = {}
+for i, preset in ipairs(ns.PRESETS) do PRESET_CHOICES[i] = { preset[1], preset[2] } end
+local function Matches(values)
+    for _, key in ipairs(ns.PRESET_KEYS) do
+        local mine, wanted = ns.db[key], values[key]
+        if not (key == "castHeight" and values.castPosition ~= "BELOW") then
+            if type(wanted) == "number" then
+                if type(mine) ~= "number" or math.abs(mine - wanted) > 0.001 then return false end
+            elseif mine ~= wanted then
+                return false
+            end
+        end
+    end
+    return true
+end
+local function CurrentPreset()
+    for _, preset in ipairs(ns.PRESETS) do
+        if Matches(preset[3]) then return preset[1] end
+    end
+end
+local function UsePreset(key)
+    for _, preset in ipairs(ns.PRESETS) do
+        if preset[1] == key then
+            for setting, value in pairs(preset[3]) do ns.db[setting] = value end
+        end
+    end
+end
+ns.CurrentPreset, ns.PRESET_CHOICES = CurrentPreset, PRESET_CHOICES
+
 local function ApplyClassColor()
     local onBar = ns.db.bgClassColor ~= "NAME"
     if onBar then
@@ -538,6 +574,9 @@ local PAGES = {
             apply = function() PlaySound(SoundKit()) end, tip = "The sound that plays. You hear it when you pick it." } },
     } },
     { "Layout", {
+        { "header", "Preset" },
+        { "dropdown", { label = "Preset", choices = PRESET_CHOICES, get = CurrentPreset, set = UsePreset, none = "Custom",
+            tip = "A ready layout: bar height, text size, second line, spacing, cast bar and debuff icon size. Colors, auras and the rest stay as they are." } },
         { "header", "Size" },
         { "slider", { key = "frameScale", label = "Scale", min = 0.5, max = 2, step = 0.05, format = Percent,
             apply = ApplyScale, tip = "The size of the whole list and everything on it. Bar width stays 150." } },
@@ -594,7 +633,10 @@ local PAGES = {
         { "check", { key = "showCasts", label = "Show cast bars",
             tip = "What each enemy casts: yellow for a cast, green for a channel, gray when it can't be interrupted, red when it's interrupted." } },
         { "dropdown", { key = "castPosition", label = "Position", choices = CAST_PLACES, when = On("showCasts"),
-            tip = "Over the bar (covers the name while it casts), or under the bar (the bars move apart to make room)." } },
+            tip = "Over the bar (covers the name while it casts), behind the bar (shows through the health bar while it casts), or under the bar (the bars move apart to make room)." } },
+        { "slider", { key = "castSeeThrough", label = "Health see-through", min = 0, max = 0.9, step = 0.05,
+            format = Percent, when = Both(On("showCasts"), Is("castPosition", "BEHIND")),
+            tip = "How much of the cast shows through the health bar while it casts behind the bar." } },
         { "slider", { key = "castHeight", label = "Height under the bar", min = 8, max = 30, step = 1,
             when = Both(On("showCasts"), Is("castPosition", "BELOW")),
             tip = "The cast bar's height when it's under the bar. Over the bar it's as tall as the bar." } },
@@ -980,6 +1022,10 @@ local function BarButton(text, onClick)
         onClick()
     end)
     button:SetOn(false)
+    function button:SetLabel(text)
+        label:SetText(text)
+        self:SetWidth(math.floor(label:GetStringWidth() + 24))
+    end
     return button
 end
 
@@ -1011,6 +1057,15 @@ local function BuildBar()
         button.size = size
         bar.sizes[i] = button
     end
+    -- Preset: the shared menu under the button (the Layout tab's dropdown).
+    bar.preset = BarButton("Preset", function()
+        if menu and menu:IsShown() then return CloseMenu() end
+        OpenMenu(bar.preset, PRESET_CHOICES, CurrentPreset(), function(key)
+            UsePreset(key)
+            ApplyAll()
+            RefreshAll()
+        end)
+    end)
     bar.settings = BarButton("Settings", function()
         if not window then BuildWindow() end
         window:SetShown(not window:IsShown())
@@ -1020,6 +1075,15 @@ local function BuildBar()
     hint:SetText("Drag the bars to move them, scroll to size them")
     bar.hint = hint
     bar.title = title
+end
+
+-- The Preset button names the preset the settings match.
+local function PresetLabel()
+    local key, name = CurrentPreset(), "Custom"
+    for _, choice in ipairs(PRESET_CHOICES) do
+        if choice[1] == key then name = choice[2] end
+    end
+    bar.preset:SetLabel("Preset: " .. name)
 end
 
 -- Places the bar's buttons for the state (the team sizes only for Battleground).
@@ -1046,6 +1110,8 @@ local function LayoutBar()
         end
     end
     if state == "BG" then x = x + 10 end
+    PresetLabel()
+    Put(bar.preset, 14)
     bar.hint:ClearAllPoints()
     bar.hint:SetPoint("LEFT", x, 0)
     x = x + math.floor(bar.hint:GetStringWidth()) + 16
@@ -1053,6 +1119,15 @@ local function LayoutBar()
     Put(bar.settings)
     Put(bar.done, 0)
     bar:SetWidth(x + 14)
+end
+
+-- A setting changed: the Preset button's name, and the bar again if it
+-- got wider or narrower.
+function ns.RefreshPresetButton()
+    if not (bar and bar:IsShown()) then return end
+    local width = bar.preset:GetWidth()
+    PresetLabel()
+    if bar.preset:GetWidth() ~= width then LayoutBar() end
 end
 
 -- After a profile switch or config mode's start, state change or end: the
