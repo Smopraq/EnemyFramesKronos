@@ -14,11 +14,10 @@ local _, ns = ...
 -- matched by name, in your client's language (GetSpellInfo of the IDs).
 
 local NewIcon, StyleIcon, ShowIcon, HideIcon = ns.NewAuraIcon, ns.StyleAuraIcon, ns.ShowAuraIcon, ns.HideAuraIcon
-local IconSize, ICON_GAP = ns.IconSize, ns.ICON_GAP
-if not (NewIcon and IconSize) then return end -- (a file before this one didn't load)
+local IconSize, STRIP_START = ns.IconSize, ns.STRIP_START -- (STRIP_START: the first icon in the strip beside the bar, Auras.lua)
+if not (NewIcon and IconSize and STRIP_START) then return end -- (a file before this one didn't load)
 
 local MAX_COOLDOWNS = 4 -- icons beside one bar, the soonest back first
-local SWIPE_ALPHA = 0.25 -- how dark the time-left shade over a cooldown icon is
 local PLAYER = COMBATLOG_OBJECT_TYPE_PLAYER or 0x400
 local HOSTILE = COMBATLOG_OBJECT_REACTION_HOSTILE or 0x40
 local band, GetTime = bit.band, GetTime
@@ -226,13 +225,7 @@ local function Parts(slot)
     holder:SetFrameLevel(slot.health:GetFrameLevel() + 14) -- (with the auras: above the bar, its glows, text and cast bar)
     holder:SetIgnoreParentAlpha(true) -- (an out-of-sight row is dimmed; its cooldowns stay bright)
     parts = { holder = holder, icons = {} }
-    for i = 1, MAX_COOLDOWNS do
-        local icon = NewIcon(holder)
-        -- (L: the debuffs' 60% black swipe made cooldown icons too dark to
-        -- tell apart; a light shade keeps the spell readable)
-        icon.cooldown:SetSwipeColor(0, 0, 0, SWIPE_ALPHA)
-        parts.icons[i] = icon
-    end
+    for i = 1, MAX_COOLDOWNS do parts.icons[i] = NewIcon(holder) end
     slot.cooldowns = parts
     return parts
 end
@@ -245,7 +238,7 @@ local function SetRoom(slot, room)
     local old = slot.cooldownRoom or 0
     if room == old then return end
     slot.cooldownRoom = room
-    if ns.ShiftAuras then ns.ShiftAuras(slot, room - old) end
+    if ns.ShiftAuras then ns.ShiftAuras(slot, room, old) end
 end
 
 -- Effects still on the enemy first (a potion's Free Action), then the
@@ -279,7 +272,7 @@ local function Show(slot, list)
                 icon.cooldownSize = size
             end
             icon:ClearAllPoints()
-            local x = ICON_GAP + (i - 1) * (size + 1)
+            local x = STRIP_START + (i - 1) * (size + 1)
             if slot.mirrored then
                 icon:SetPoint("RIGHT", slot.cell, "LEFT", -x, 0)
             else
@@ -294,7 +287,7 @@ local function Show(slot, list)
             HideIcon(icon)
         end
     end
-    SetRoom(slot, count > 0 and count * (size + 1) - 1 + ICON_GAP or 0)
+    SetRoom(slot, count > 0 and STRIP_START + count * (size + 1) - 1 or 0)
 end
 
 -- Who a frame shows: a stand-in's name, or its nameplate unit's when

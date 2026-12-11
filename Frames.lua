@@ -369,8 +369,8 @@ local function PlaceName(slot)
     slot.hp:SetShown(twoLines)
     -- Battleground frames (L): the name big at the top left, the level small
     -- right after it (only below 60, InfoText), the health big at the bottom
-    -- right, who they're attacking at the bottom left; the debuffs go small
-    -- inside the top right (Auras.lua).
+    -- right, who they're attacking at the bottom left (the debuffs are in
+    -- the strip beside the bar, Auras.lua).
     if twoLines and ns.bgProfile then
         slot.name:ClearAllPoints()
         slot.name:SetWidth(0) -- (as wide as the name)

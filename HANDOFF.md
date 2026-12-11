@@ -283,3 +283,15 @@ New files / TOC changes need a full client restart, not /reload.
   with green glow, the next a Thorium Grenade cooldown.
 - Checked in a stubbed luajit harness (cloud container): glow phase, switch to cooldown, own cd, samples.
   Inferred, needs a game test: item uses arrive as SPELL_CAST_SUCCESS from enemy players.
+
+## Debuff and cooldown strip (2026-12-11, same thread, L said go)
+- One strip beside the bar in both profiles (BG debuffs no longer inside the bar): cooldowns first,
+  a 1 px separator in the highlight color (faint 3 px halo) in a 5 px gap, then debuffs and dispellable
+  buffs, all Icon size. Backing: black 1 px edge, dark fill, soft outer shadow (Auras.lua Strip /
+  PlaceStrip, frame level health + 13, ignores the row's alpha). Mirrored lists: leftward.
+- Icons start at ns.STRIP_START (ICON_GAP + 2, exported by Auras.lua); Cooldowns room = end x of the
+  cooldown icons; ns.ShiftAuras(slot, room, oldRoom) moves debuffs and refits the strip.
+- Every aura icon (Auras NewIcon, also cooldowns and the cc icon): swipe 25% black (was 60%), and the
+  timer sits at the bottom on a soft dark band (media glow_edge turned upward, 65% of icon height,
+  shown with the timer), so spell art stays bright and numbers readable (L: too dark, then numbers lost).
+- Compile checked (luajit, cloud container); Cooldowns harness rerun. Untested in game.
