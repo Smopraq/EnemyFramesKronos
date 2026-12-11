@@ -312,6 +312,11 @@ New files / TOC changes need a full client restart, not /reload.
 - AV layout (tag rollback/2026-12-11-24, L: "compact preset is it, default for av"): each BG kind keeps its
   own preset-key values (db.bgLayouts[kind], db.layoutKind = whose values the settings hold; EnemyFrames.lua
   UseBGLayout, run from ns.UseBGScale). AV starts as Compact; WSG/AB keep the settings as they are.
+- Per-BG spot and size (tag rollback/2026-12-11-39, L said go): each BG kind keeps its own position,
+  castersPosition and frameScale in db.bgFrames[kind] (db.framesKind = whose values db holds; EnemyFrames.lua
+  UseBGFrames, run from ns.UseBGScale). Replaces db.bgScales (migrated once). Scale is set before the spots are
+  placed, so nothing is converted. A kind never set up starts where the last one was. World stays its own profile.
+  Untested in game.
 - Icon kinds + one-list split (tag rollback/2026-12-11-25, L said go; full color, no greying):
   Cooldowns.lua byName kind: CONSUME (potions, stones, runes), ENGI (explosives, Net-o-Matic), MAJOR (class
   spells, PvP trinkets). Edge colors via aura.edge in ShowIcon: consumable green, engineering orange, CC red,

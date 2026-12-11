@@ -121,9 +121,10 @@ local function UseProfile(bg)
 end
 ns.UseProfile = UseProfile
 
--- Each battleground keeps its own size (Scale) in the battleground
--- frames' settings (bgScales). kind: "WSG", "AB" or "AV" (config mode's
--- preview team, or the battleground you're in: BGKind).
+-- Each battleground keeps its own spot and size (the list's position, the
+-- Casters list's position and Scale) in the battleground frames' settings
+-- (bgFrames; db.framesKind: which one db holds now). kind: "WSG", "AB" or
+-- "AV" (config mode's preview team, or the battleground you're in: BGKind).
 local BG_MAPS = { [489] = "WSG", [529] = "AB", [30] = "AV" } -- (GetInstanceInfo's instance ID)
 local PREVIEW_KINDS = { [10] = "WSG", [15] = "AB", [40] = "AV" }
 function ns.BGKind(previewSize)
@@ -162,18 +163,40 @@ local function UseBGLayout(kind)
     end
 end
 
+local function Spot(position) return CopyTable(position or ns.DEFAULT_POSITION) end
+local function UseBGFrames(kind)
+    local all = db.bgFrames
+    if not all then -- (the sizes saved before positions were kept too)
+        all = {}
+        for from, scale in pairs(db.bgScales or {}) do all[from] = { frameScale = scale } end
+        db.bgFrames, db.bgScales = all, nil
+    end
+    local from = db.framesKind
+    if from == kind then return end
+    if from then
+        all[from] = { position = Spot(db.position), castersPosition = db.castersPosition and CopyTable(db.castersPosition),
+            frameScale = db.frameScale }
+    end
+    db.framesKind = kind
+    local wanted = all[kind]
+    if not wanted then return end -- (a new one starts where the last one was)
+    db.position = wanted.position and CopyTable(wanted.position) or db.position
+    db.castersPosition = wanted.castersPosition and CopyTable(wanted.castersPosition) or db.castersPosition
+    db.frameScale = wanted.frameScale or db.frameScale
+    -- The scale first, then the spots (saved in that scale): nothing converted.
+    holder:SetScale(db.frameScale)
+    casterList.spot:SetScale(db.frameScale)
+    PlaceGrid(db.position or ns.DEFAULT_POSITION)
+    if db.castersPosition then PlaceGrid(db.castersPosition, casterList.spot) end
+    UpdateScale()
+    Layout()
+end
+
 function ns.UseBGScale(kind)
     if not ns.bgProfile then ns.bgKind = nil return end
     ns.bgKind = kind
     UseBGLayout(kind)
-    db.bgScales = db.bgScales or {}
-    local scale = db.bgScales[kind] or db.frameScale
-    if scale ~= db.frameScale then
-        db.frameScale = scale
-        UpdateScale() -- (stays where it was)
-        Layout()
-    end
-    db.bgScales[kind] = scale
+    UseBGFrames(kind)
 end
 
 local function OnEvent(_, event, unit)

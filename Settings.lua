@@ -51,11 +51,7 @@ end
 
 local function ApplyScale()
     UpdateScale()
-    Layout()
-    if ns.bgProfile and ns.bgKind then -- (each battleground keeps its own size)
-        ns.db.bgScales = ns.db.bgScales or {}
-        ns.db.bgScales[ns.bgKind] = ns.db.frameScale
-    end
+    Layout() -- (each battleground's own size is kept when you switch: UseBGScale)
 end
 
 ---------------------------------------------------------------------------
