@@ -119,6 +119,7 @@ end
 ---------------------------------------------------------------------------
 
 local widgets = {} -- every setting's widget: refreshed after any change
+local window -- (The window, BuildWindow)
 local Help -- (The window) shows a setting's help line, or the default one
 
 -- After a change: every widget shows its value and whether it can be used.
@@ -144,6 +145,10 @@ local function Row(parent, spec, height)
     row:SetSize(COLUMN, height)
     row.key, row.tip, row.when, row.hide = spec.key, spec.tip, spec.when, spec.hide
     row.apply = spec.apply or ApplyAll
+    -- Click and hold anywhere to drag the window (a click still clicks).
+    row:RegisterForDrag("LeftButton")
+    row:SetScript("OnDragStart", function() if window then window:StartMoving() end end)
+    row:SetScript("OnDragStop", function() if window then window:StopMovingOrSizing() end end)
     row:SetScript("OnEnter", function(self)
         if self.OnHover then self:OnHover(true) end
         Help(self.tip)
@@ -732,8 +737,6 @@ end
 -- The window
 ---------------------------------------------------------------------------
 
-local window
-
 local function BuildWindow()
     local _, screenHeight = GetPhysicalScreenSize()
     PX = 768 / screenHeight / UIParent:GetEffectiveScale()
@@ -746,6 +749,9 @@ local function BuildWindow()
     window:SetClampedToScreen(true)
     window:SetMovable(true)
     window:EnableMouse(true)
+    window:RegisterForDrag("LeftButton") -- (click and hold anywhere to drag it)
+    window:SetScript("OnDragStart", window.StartMoving)
+    window:SetScript("OnDragStop", window.StopMovingOrSizing)
     window:Hide()
     tinsert(UISpecialFrames, "EnemyFramesKronosSettings") -- Escape closes it
     Framed(window, LOOK.panel)

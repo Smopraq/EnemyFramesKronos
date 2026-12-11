@@ -235,7 +235,13 @@ local function ShowSamples()
         local sample = cells[i]
         if not sample then
             sample = NewCell()
-            sample.cell:EnableMouse(false)
+            -- Config mode: click and hold anywhere on a sample to drag the
+            -- list (the title's own drag, Core.lua).
+            local cell = sample.cell
+            cell:EnableMouse(true)
+            cell:RegisterForDrag("LeftButton")
+            cell:SetScript("OnDragStart", function() ns.title:GetScript("OnDragStart")(ns.title) end)
+            cell:SetScript("OnDragStop", function() ns.title:GetScript("OnDragStop")(ns.title) end)
             cells[i] = sample
         end
         if enemy[17] and ns.db.bgOutOfSight == "HIDE" then
