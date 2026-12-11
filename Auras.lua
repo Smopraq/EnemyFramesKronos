@@ -143,6 +143,7 @@ local function SetShape(icon, shape)
     icon.shape = shape
     local file = SHAPES .. shape
     icon.edge:SetTexture(file)
+    icon.shadow:SetTexture(file .. "_shadow")
     icon.glowTexture:SetTexture(file .. "_glow")
     if icon.mask then
         icon.mask:SetTexture(file .. "_mask", CLAMP, CLAMP)
@@ -181,7 +182,10 @@ local function NewIcon(parent)
     icon:SetScript("OnEnter", IconEnter)
     icon:SetScript("OnLeave", IconLeave)
     icon:SetScript("OnMouseWheel", IconWheel)
-    local edge = icon:CreateTexture(nil, "BACKGROUND") -- (the shape in its kind's color: SetShape)
+    local shadow = icon:CreateTexture(nil, "BACKGROUND", nil, -8) -- (a soft shadow round the shape: StyleIcon sizes it)
+    shadow:SetVertexColor(0, 0, 0, 0.6)
+    icon.shadow = shadow
+    local edge = icon:CreateTexture(nil, "BACKGROUND") -- (the shape's thin dark edge: SetShape)
     edge:SetAllPoints()
     local texture = icon:CreateTexture(nil, "ARTWORK")
     texture:SetTexCoord(CROP_IN, CROP_OUT, CROP_IN, CROP_OUT)
@@ -271,6 +275,10 @@ end
 local function StyleIcon(icon, size)
     size = size or IconSize()
     icon:SetSize(size, size)
+    local spill = size * 0.125 -- (the shadow file: the shape in its middle 80%)
+    icon.shadow:ClearAllPoints()
+    icon.shadow:SetPoint("TOPLEFT", -spill, spill)
+    icon.shadow:SetPoint("BOTTOMRIGHT", spill, -spill)
     local numbers = NumberFontNormal and NumberFontNormal:GetFont() or STANDARD_TEXT_FONT
     icon.timer:SetFont(numbers, math.max(8, math.floor(size * 0.56 * ns.db.timerSize + 0.5)), "THICKOUTLINE")
     icon.count:SetFont(numbers, math.max(7, math.floor(size * 0.42 + 0.5)), "OUTLINE")
@@ -605,14 +613,9 @@ local function NewBacking(slot)
     local strip = CreateFrame("Frame", nil, slot.cell)
     strip:SetFrameLevel(slot.health:GetFrameLevel() + 13) -- (under the icons' holder, + 14)
     strip:SetIgnoreParentAlpha(true) -- (as the icons: an out-of-sight row is dimmed, its strip isn't)
-    local edge = strip:CreateTexture(nil, "BACKGROUND")
-    edge:SetAllPoints()
-    edge:SetColorTexture(0, 0, 0, 1)
-    local fill = strip:CreateTexture(nil, "BORDER")
-    fill:SetPoint("TOPLEFT", 1, -1)
-    fill:SetPoint("BOTTOMRIGHT", -1, 1)
-    fill:SetColorTexture(0.06, 0.06, 0.08, 0.85)
-    NewGlow(strip, strip, 0, 0, 0, 0.55, 4, true) -- (soft shadow around it)
+    -- (L: the black outline follows the shape) no square backing: each icon
+    -- has its own dark edge and soft shadow in its shape; the strip keeps
+    -- only the separator.
     local halo = strip:CreateTexture(nil, "ARTWORK", nil, 1) -- (the separator's faint glow)
     halo:SetWidth(3)
     local line = strip:CreateTexture(nil, "ARTWORK", nil, 2)
