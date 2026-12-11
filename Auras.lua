@@ -925,20 +925,12 @@ ns.NewAuraIcon, ns.StyleAuraIcon, ns.ShowAuraIcon, ns.HideAuraIcon = NewIcon, St
 ns.LayoutIcons = Layout -- (Cooldowns.lua: its lists changed)
 
 -- (L: a shape explanation in config mode) a row of the shapes, each with its
--- label, under the config bar (Settings.lua): shown and hidden with it.
+-- label, for the config bar (Settings.lua frames and places it; shown and
+-- hidden with the bar).
 function ns.NewShapeLegend(bar)
     local legend = CreateFrame("Frame", nil, bar)
-    legend:SetPoint("TOP", bar, "BOTTOM", 0, -6)
-    legend:SetHeight(26)
-    local edge = legend:CreateTexture(nil, "BACKGROUND")
-    edge:SetAllPoints()
-    edge:SetColorTexture(0, 0, 0, 1)
-    local fill = legend:CreateTexture(nil, "BORDER")
-    fill:SetPoint("TOPLEFT", 1, -1)
-    fill:SetPoint("BOTTOMRIGHT", -1, 1)
-    fill:SetColorTexture(0.06, 0.06, 0.08, 0.9)
-    NewGlow(legend, legend, 0, 0, 0, 0.55, 6, true) -- (soft shadow around it)
-    local x = 8
+    legend:SetHeight(24)
+    local x = 12
     for _, key in ipairs(LEGEND) do
         local file = SHAPES .. LOOKS[key][1]
         local shape = legend:CreateTexture(nil, "ARTWORK")
@@ -955,7 +947,7 @@ function ns.NewShapeLegend(bar)
         label:SetText(LOOKS[key][2])
         x = x + 16 + 4 + math.ceil(label:GetStringWidth()) + 12
     end
-    legend:SetWidth(x - 4)
+    legend:SetWidth(x)
     return legend
 end
 ns.PlaceAuras = Layout -- (List.lua: a row moved to the other side, or into one or two lists)

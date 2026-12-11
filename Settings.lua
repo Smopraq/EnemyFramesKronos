@@ -1065,7 +1065,6 @@ local function BuildBar()
     Framed(bar, LOOK.panel)
     local shadow = NewGlow(bar, bar, 0, 0, 0, 0.6, 16, true)
     shadow:SetFrameLevel(math.max(0, bar:GetFrameLevel() - 1))
-    if ns.NewShapeLegend then bar.legend = ns.NewShapeLegend(bar) end -- (Auras.lua: what the icon shapes mean)
 
     local title = Text(bar, "GameFontNormal", LOOK.accent, 13)
     title:SetPoint("LEFT", 14, 0)
@@ -1126,6 +1125,24 @@ local function BuildBar()
     end)
     queue:SetScript("OnHide", function() ns.QueueWatch(queue, nil) end)
     bar.queue = queue
+
+    -- What the icon shapes mean (Auras.lua), a strip of its own in the same
+    -- look: under the queue strip when that shows, else under the bar.
+    local legend = ns.NewShapeLegend and ns.NewShapeLegend(bar)
+    if legend then
+        Framed(legend, LOOK.panel)
+        local legendShadow = NewGlow(legend, legend, 0, 0, 0, 0.6, 12, true)
+        legendShadow:SetFrameLevel(math.max(0, legend:GetFrameLevel() - 1))
+        local function PlaceLegend()
+            legend:ClearAllPoints()
+            legend:SetPoint("TOP", queue:IsShown() and queue or bar, "BOTTOM", 0, -6)
+        end
+        PlaceLegend()
+        legend:SetScript("OnShow", PlaceLegend)
+        queue:HookScript("OnShow", PlaceLegend)
+        queue:HookScript("OnHide", PlaceLegend)
+        bar.legend = legend
+    end
 end
 
 -- The Preset button names the preset the settings match.
