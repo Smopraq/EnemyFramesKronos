@@ -16,7 +16,8 @@ rollback/2026-12-11-6 = last state before config mode.
 - Config mode replaces test mode: `/efkc` (`/efkc still`: frozen), or the
   settings window's "Config mode" button. A config bar at the top of the
   screen: World / Battleground, preview team WSG 10 / AB 15 / AV 40,
-  Settings, Done. Dragging the list title works in config mode even when
+  Settings, Done. Drag anywhere on a sample bar to move the frames; mouse
+  wheel over the bars = Scale (5%, Shift 1%). Dragging the list title works in config mode even when
   Lock position is on. A fight or loading screen ends config mode.
 - Two setting profiles: EnemyFramesKronosDB (world) and
   EnemyFramesKronosDB.bg (battlegrounds; copied from the world's the first
@@ -25,8 +26,9 @@ rollback/2026-12-11-6 = last state before config mode.
   switches on entering/leaving a BG; config mode's state switches too. Every
   settings tab edits the active profile; the window's subtitle says which.
 - Battleground tab (Settings.lua, usable only in the BG profile):
-  Arrangement (bgArrange GRID = columns of 5 / COLUMNS = Bars per column /
-  ONE = one list; List.lua Rows()), Sort by (bgSort CLASS/NAME/HEALTH/JOIN),
+  Arrangement (bgArrange AUTO = one list, two above 20 players / ONE / TWO;
+  two lists: bars 4 px apart, left list's debuffs mirrored to its left via
+  slot.mirrored + Auras.lua PlaceAuras; List.lua TwoSpot), Sort by (bgSort CLASS/NAME/HEALTH/JOIN),
   Out-of-sight players (bgOutOfSight DIM/HIDE), Class color on
   (bgClassColor NAME/BAR/BOTH; BAR and BOTH set barColor CLASS), Bar
   height, Cast bars, Debuffs, Preview team (bgPreview 10/15/40).
