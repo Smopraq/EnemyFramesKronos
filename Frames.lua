@@ -40,6 +40,22 @@ local function SetHighlightArt(texture, coords)
     texture:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
 end
 
+-- A soft dark shade behind a bar's text, over its fill: black at the left
+-- edge fading out a bit past the middle, so white text always sits on dark,
+-- even on a bright cast fill. No edges, the bar keeps its color.
+local function AddTextShade(bar)
+    local shade = bar:CreateTexture(nil, "ARTWORK", nil, 7)
+    shade:SetColorTexture(1, 1, 1, 1)
+    if shade.SetGradientAlpha then
+        shade:SetGradientAlpha("HORIZONTAL", 0, 0, 0, 0.55, 0, 0, 0, 0)
+    else
+        shade:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.55), CreateColor(0, 0, 0, 0))
+    end
+    shade:SetPoint("TOPLEFT")
+    shade:SetPoint("BOTTOMRIGHT", bar, "BOTTOM", 20, 0)
+    return shade
+end
+
 -- A soft glow outside region, like a nameplate addon's target glow: no hard
 -- lines. Eight pieces of the addon's own white fade textures (media\),
 -- tinted: an edge piece along each side and a rounded corner piece at each
@@ -269,6 +285,8 @@ local function ApplyFont(text, fontObject, sized)
     local outline = ns.db.textOutline
     text:SetFontObject(fontObject)
     text:SetFont(FontFile() or objectFile, sized and ns.db.textSize or objectSize, outline == "NONE" and objectFlags or outline)
+    text:SetShadowColor(0, 0, 0, 0.9) -- (a soft drop shadow under the thin outline)
+    text:SetShadowOffset(1, -1)
 end
 
 -- Room for "60" or "??" at the Text size.
@@ -400,6 +418,7 @@ local function NewCastBar(slot)
     grayBackground:SetAllPoints()
     local grayFill = bar:CreateTexture(nil, "ARTWORK")
     SetShaded(grayFill, GRAY_COLOR)
+    AddTextShade(bar)
     local spark = bar:CreateTexture(nil, "OVERLAY")
     spark:SetTexture(CAST_SPARK)
     spark:SetBlendMode("ADD")
@@ -411,7 +430,7 @@ local function NewCastBar(slot)
     local who = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     who:SetJustifyH("LEFT")
     who:SetWordWrap(false)
-    who:SetTextColor(0.82, 0.82, 0.85)
+    who:SetTextColor(0.93, 0.93, 0.95)
     -- Seconds left, in yellow at the right end (the ticker counts it down).
     local timer = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     timer:SetPoint("RIGHT", -3, 0)
@@ -528,6 +547,7 @@ local function NewCell()
     health:SetPoint("TOPLEFT", 1, -1)
     health:SetPoint("BOTTOMRIGHT", -1, 1)
     health:SetStatusBarTexture("Interface\\RaidFrame\\Raid-Bar-Hp-Fill")
+    AddTextShade(health)
     health:GetStatusBarTexture():SetDrawLayer("BORDER")
     NewGradient(health, "BORDER")
 
@@ -566,11 +586,11 @@ local function NewCell()
     -- frame's thin white border (an atlas 1.14.2 lacks); here they're soft
     -- glows outside the bar: light blue for your target, gold for your focus,
     -- a faint white for the mouseover.
-    -- Wider than the red aggro glow (8) and under it: with both, red hugs
-    -- the bar and the blue shows as a halo outside it.
-    local selection = NewGlow(aggro, cell, 0.3, 0.7, 1, 1, 10)
-    local focus = NewGlow(aggro, cell, FOCUS_COLOR.r, FOCUS_COLOR.g, FOCUS_COLOR.b, 0.9, 10)
-    local hover = NewGlow(aggro, cell, 1, 1, 1, 0.45, 6)
+    -- Tight (4 px, L: the wide one flooded the icons beside the bar), and
+    -- under the icons (Auras.lua's holder), so they're never covered.
+    local selection = NewGlow(aggro, cell, 0.3, 0.7, 1, 0.85, 4)
+    local focus = NewGlow(aggro, cell, FOCUS_COLOR.r, FOCUS_COLOR.g, FOCUS_COLOR.b, 0.8, 4)
+    local hover = NewGlow(aggro, cell, 1, 1, 1, 0.4, 3)
     local level = aggro:GetFrameLevel()
     hover:SetFrameLevel(level + 1)
     focus:SetFrameLevel(level + 1)
@@ -709,11 +729,11 @@ local function ApplyStyle(slot)
     end
     ApplyFont(slot.cast.who, GameFontHighlightSmall, true)
     local file, size = slot.cast.who:GetFont()
-    slot.cast.who:SetFont(file, math.max(7, size - 2), "OUTLINE")
+    slot.cast.who:SetFont(file, math.max(8, size - 1), "OUTLINE")
     for _, text in ipairs({ slot.info, slot.hp }) do
         ApplyFont(text, GameFontHighlightSmall, true)
         local file, size, flags = text:GetFont()
-        text:SetFont(file, math.max(7, size - 2), flags)
+        text:SetFont(file, math.max(8, size - 1), flags)
     end
 end
 
@@ -1390,5 +1410,6 @@ ns.SetArt, ns.NewGradient, ns.ShowGradient, ns.UpdateGradient = SetArt, NewGradi
 ns.InfoText, ns.ShortNumber = InfoText, ShortNumber
 -- For Auras.lua's crowd control bar, which looks like a cast bar.
 ns.NewGlow, ns.ApplyFont, ns.SetShaded, ns.PlaceTwoLines = NewGlow, ApplyFont, SetShaded, PlaceTwoLines
+ns.AddTextShade = AddTextShade
 ns.CAST_TEXTURE, ns.CAST_SPARK, ns.CAST_BACK = CAST_TEXTURE, CAST_SPARK, CAST_BACK
 ns.ShowLevel, ns.UpdateLevel, ns.UpdateRole, ns.ShowWarning = ShowLevel, UpdateLevel, UpdateRole, ShowWarning

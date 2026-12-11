@@ -264,6 +264,7 @@ local function NewCrowdControlBar(slot)
     local bar = CreateFrame("StatusBar", nil, frame)
     bar:SetPoint("TOPLEFT", icon, "TOPRIGHT")
     bar:SetPoint("BOTTOMRIGHT")
+    if ns.AddTextShade then ns.AddTextShade(bar) end
     bar:SetStatusBarTexture(CAST_TEXTURE)
     bar:SetStatusBarColor(CC_COLOR.r, CC_COLOR.g, CC_COLOR.b, 1)
     local background = bar:CreateTexture(nil, "BACKGROUND")
@@ -488,7 +489,7 @@ local function Parts(slot)
     if parts then return parts end
     local holder = CreateFrame("Frame", nil, slot.cell)
     holder:SetAllPoints(slot.cell)
-    holder:SetFrameLevel(slot.health:GetFrameLevel() + 3) -- above the bar and the name
+    holder:SetFrameLevel(slot.health:GetFrameLevel() + 9) -- above the bar, the name and the glows (+ 4..7)
     parts = { holder = holder, icons = {}, ccBar = NewCrowdControlBar(slot) }
     for i = 1, ns.MAX_DEBUFFS + MAX_DISPEL do
         parts.icons[i] = NewIcon(holder)
