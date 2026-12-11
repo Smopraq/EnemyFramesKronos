@@ -517,10 +517,6 @@ local function SeeThrough(slot)
     local tot = ns.db.style == "TOT"
     slot.backing:SetShown(not tot and not on)
     slot.background:SetShown(not tot and not on)
-    -- (L) a cast over or behind the bar: its own lines name the enemy, so the
-    -- bar's big name makes way (no two names over each other).
-    local over = frame:IsShown() and frame:GetAlpha() > 0 and ns.db.castPosition ~= "BELOW" and not tot
-    slot.textLayer:SetAlpha(over and 0 or 1)
 end
 
 -- The room a cast bar under the bar takes, so the next row starts below it.
@@ -571,7 +567,7 @@ local function PlaceCastBar(slot)
     cast.spark:SetSize(height, height * 2) -- (the classic spark sits in the middle of its square file)
     PlaceTwoLines(cast.text, cast.who, cast.timer, height)
     cast.text:SetShown(ns.db.castText)
-    if not ns.db.castText then cast.who:Hide() end
+    cast.who:Hide() -- (L: the bar's own big name stays; no small name on the cast bar)
 end
 
 -- An atlas, or a file (its path has a backslash). A file after an atlas would
