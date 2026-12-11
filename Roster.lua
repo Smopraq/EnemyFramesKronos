@@ -243,3 +243,4 @@ end)
 
 ns.InRoster, ns.RosterActive, ns.RosterList, ns.ParkRoster, ns.StyleRoster =
     InRoster, RosterActive, RosterList, ParkRoster, StyleRoster
+ns.RosterRows = rows -- (GroupTarget.lua reads it)
