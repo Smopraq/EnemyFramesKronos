@@ -345,3 +345,9 @@ New files / TOC changes need a full client restart, not /reload.
 - Config samples: Evasion, Ice Block, Divine Shield, Earthstrike, Kiss of the Spider show as active.
 - Checked: luajit -bl on all 21 TOC files (cloud container LuaJIT 2.1); stubbed harness for one list, AV
   left/right, BoP on another player, Evasion effect then cooldown. Untested in game.
+
+## Icon brightness (tag rollback/2026-12-11-27)
+- L: icons "superbright". Cause found in code: the VIVID copy of the art in ADD blend at 35% on every icon
+  (sum = 135%, colors clip to white/neon). Removed (VIVID, icon.vivid gone); art now drawn plain like Blizzard's.
+  This supersedes the VIVID notes above. Active-icon edge glow softened 0.9 -> 0.6 alpha. Layout unchanged.
+- Checked: luajit -bl Auras.lua. Untested in game.

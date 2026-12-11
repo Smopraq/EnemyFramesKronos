@@ -118,9 +118,8 @@ local timed = {} -- timed[widget]: icons and bars whose time left the ticker cou
 local ticker = CreateFrame("Frame")
 ticker:Hide()
 
-local VIVID = 0.35 -- how much of the art is added again on top (color boost)
 -- (L: a white rim round every icon) the icon files' own light bevel reaches
--- past the usual 8% crop, and the boost above lit it up: cut 11% off a side.
+-- past the usual 8% crop: cut 11% off a side.
 local CROP_IN, CROP_OUT = 0.11, 0.89
 
 -- (L) hovering an icon names it: its name, its dispel type, what it is and
@@ -160,13 +159,8 @@ local function NewIcon(parent)
     texture:SetPoint("TOPLEFT", 1, -1)
     texture:SetPoint("BOTTOMRIGHT", -1, 1)
     texture:SetTexCoord(CROP_IN, CROP_OUT, CROP_IN, CROP_OUT)
-    -- (L: more color vibrance) the same art again, added on top, lifts its
-    -- brightness and color.
-    local vivid = icon:CreateTexture(nil, "ARTWORK", nil, 1)
-    vivid:SetAllPoints(texture)
-    vivid:SetTexCoord(CROP_IN, CROP_OUT, CROP_IN, CROP_OUT)
-    vivid:SetBlendMode("ADD")
-    vivid:SetAlpha(VIVID)
+    -- (L: icons "superbright") the art as Blizzard draws it: no added copy
+    -- in ADD blend on top (that lifted it to 135% and burned the colors).
     local cooldown = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
     cooldown:SetAllPoints(texture)
     cooldown:SetReverse(true)
@@ -202,7 +196,7 @@ local function NewIcon(parent)
     alpha:SetDuration(0.2)
     alpha:SetSmoothing("OUT")
     icon.texture, icon.cooldown, icon.glow, icon.timer, icon.count, icon.fade = texture, cooldown, glow, timer, count, fade
-    icon.vivid, icon.edge = vivid, edge
+    icon.edge = edge
     icon.isBar = false
     icon:Hide()
     return icon
@@ -249,7 +243,6 @@ local function ShowIcon(icon, aura)
     icon.auraName, icon.auraIcon = aura.name, aura.icon
     icon.auraType, icon.tip = aura.kind, aura.tip -- (the tooltip: IconEnter)
     icon.texture:SetTexture(aura.icon)
-    icon.vivid:SetTexture(aura.icon)
     -- (L: tell the kinds apart) its 1 px edge in the kind's color (red crowd
     -- control, green consumable, orange engineering), black if none. The
     -- art stays in full color (L).
@@ -685,7 +678,7 @@ local function Layout(slot)
         ShowIcon(icon, aura)
         local edge = aura.edge
         if emphasized and edge and not TYPE_COLORS[aura.kind or ""] then -- (a soft glow in its kind's color; a dispel type keeps its own)
-            icon.glow:SetGlowColor(edge[1], edge[2], edge[3], 0.9)
+            icon.glow:SetGlowColor(edge[1], edge[2], edge[3], 0.6) -- (soft: not a hard colored box)
             icon.glow:Show()
         end
         return x + iconSize + 1
