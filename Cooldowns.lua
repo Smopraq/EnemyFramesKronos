@@ -488,9 +488,12 @@ local SAMPLES = {
     SHAMAN = { { 8042, 4 }, { 8177, 11 } },
 }
 local TRINKET = { 23276, 280 }
--- The other samples: a Free Action Potion still on them (green glow, its
--- 30 s effect counting down), or a Thorium Grenade's explosives cooldown.
+-- The other samples: a Free Action Potion still on them (its 30 s effect
+-- counting down), or (L: both looks in config mode) a Free Action Potion
+-- after its effect (the 2 min potion cooldown) and a Thorium Grenade's
+-- explosives cooldown.
 local POTION = { 6615, 18, 30, true }
+local POTION_WAIT = { 6615, 75, 120 }
 local GRENADE = { 19769, 41, 60 }
 
 -- still: the times stand (/efkc still); otherwise they run down and start
@@ -511,6 +514,7 @@ local function ShowSampleCooldowns(sample, class, index, still)
         for _, spec in ipairs(specs) do Add(spec) end
         local third = index % 3
         Add(third == 0 and TRINKET or third == 1 and POTION or GRENADE)
+        if third == 2 then Add(POTION_WAIT) end
     end
     sample.sampleCooldowns = list
     Show(sample, list)
