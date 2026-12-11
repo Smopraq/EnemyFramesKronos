@@ -9,7 +9,7 @@
 -- that moment hides too).
 -- Lean: it asks only while a display wants it (the Battleground settings
 -- tab, the config bar's Battleground state) or you're queued; never in a
--- battleground or a fight; at most once every 30 s. Timers, no per-frame work.
+-- battleground, a fight or while AFK (a sent line ends AFK); at most once every 30 s. Timers, no per-frame work.
 
 local _, ns = ...
 
@@ -33,6 +33,7 @@ end
 
 local function Wanted()
     return (queued or next(watchers) ~= nil) and not InBattleground() and not InCombatLockdown()
+        and not UnitIsAFK("player") -- (any line you send ends AFK)
 end
 
 local function Ask()
@@ -40,7 +41,9 @@ local function Ask()
     hideUntil = lastAsk + (#BGS - 1) * ASK_GAP + HIDE_FOR
     local me = UnitName("player")
     for i, key in ipairs(BGS) do
-        C_Timer.After((i - 1) * ASK_GAP, function() SendChatMessage(".qi " .. key, "WHISPER", nil, me) end)
+        C_Timer.After((i - 1) * ASK_GAP, function()
+            if not UnitIsAFK("player") then SendChatMessage(".qi " .. key, "WHISPER", nil, me) end
+        end)
     end
 end
 
@@ -117,7 +120,7 @@ local function Queued()
 end
 
 local events = CreateFrame("Frame")
-for _, event in ipairs({ "CHAT_MSG_SYSTEM", "UPDATE_BATTLEFIELD_STATUS", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
+for _, event in ipairs({ "CHAT_MSG_SYSTEM", "UPDATE_BATTLEFIELD_STATUS", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_FLAGS_CHANGED" }) do
     events:RegisterEvent(event)
 end
 events:SetScript("OnEvent", function(_, event, msg)
@@ -136,7 +139,9 @@ events:SetScript("OnEvent", function(_, event, msg)
         end
         return
     end
-    if event ~= "PLAYER_REGEN_ENABLED" then
+    if event == "PLAYER_FLAGS_CHANGED" then
+        if msg ~= "player" then return end -- (AFK ended: ask again)
+    elseif event ~= "PLAYER_REGEN_ENABLED" then
         queued = Queued()
         ShowLine()
     end
