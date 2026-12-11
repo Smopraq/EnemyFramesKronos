@@ -118,6 +118,7 @@ local timed = {} -- timed[widget]: icons and bars whose time left the ticker cou
 local ticker = CreateFrame("Frame")
 ticker:Hide()
 
+local VIVID = 0.35 -- how much of the art is added again on top (color boost)
 local function NewIcon(parent)
     local icon = CreateFrame("Frame", nil, parent)
     local edge = icon:CreateTexture(nil, "BACKGROUND")
@@ -127,13 +128,20 @@ local function NewIcon(parent)
     texture:SetPoint("TOPLEFT", 1, -1)
     texture:SetPoint("BOTTOMRIGHT", -1, 1)
     texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    -- (L: more color vibrance) the same art again, added on top, lifts its
+    -- brightness and color.
+    local vivid = icon:CreateTexture(nil, "ARTWORK", nil, 1)
+    vivid:SetAllPoints(texture)
+    vivid:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    vivid:SetBlendMode("ADD")
+    vivid:SetAlpha(VIVID)
     local cooldown = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
     cooldown:SetAllPoints(texture)
     cooldown:SetReverse(true)
     cooldown:SetDrawEdge(false)
     if cooldown.SetDrawBling then cooldown:SetDrawBling(false) end
     cooldown:SetHideCountdownNumbers(true)
-    cooldown:SetSwipeColor(0, 0, 0, 0.25) -- (L: a darker shade hid which spell it is)
+    cooldown:SetSwipeColor(0, 0, 0, 0.15) -- (L: a darker shade hid which spell it is)
     cooldown.noCooldownCount = true -- (OmniCC: the icon has its own timer)
     cooldown:SetFrameLevel(icon:GetFrameLevel() + 1)
     local glow = NewGlow(icon, texture, 1, 1, 1, 0.7, 3, true, true)
@@ -147,7 +155,7 @@ local function NewIcon(parent)
     local band = overlay:CreateTexture(nil, "ARTWORK")
     band:SetTexture("Interface\\AddOns\\EnemyFramesKronos\\media\\glow_edge")
     band:SetTexCoord(0, 1, 1, 0) -- (the file fades toward its bottom: turned, it fades upward)
-    band:SetVertexColor(0, 0, 0, 0.85)
+    band:SetVertexColor(0, 0, 0, 0.75)
     band:SetPoint("BOTTOMLEFT", texture, "BOTTOMLEFT")
     band:SetPoint("BOTTOMRIGHT", texture, "BOTTOMRIGHT")
     local timer = overlay:CreateFontString(nil, "OVERLAY")
@@ -167,7 +175,7 @@ local function NewIcon(parent)
     alpha:SetDuration(0.2)
     alpha:SetSmoothing("OUT")
     icon.texture, icon.cooldown, icon.glow, icon.timer, icon.count, icon.fade = texture, cooldown, glow, timer, count, fade
-    icon.band = band
+    icon.band, icon.vivid = band, vivid
     icon.isBar = false
     icon:Hide()
     return icon
@@ -200,7 +208,7 @@ end
 local function StyleIcon(icon, size)
     size = size or IconSize()
     icon:SetSize(size, size)
-    icon.band:SetHeight(math.floor(size * 0.65 + 0.5))
+    icon.band:SetHeight(math.floor(size * 0.55 + 0.5))
     local numbers = NumberFontNormal and NumberFontNormal:GetFont() or STANDARD_TEXT_FONT
     icon.timer:SetFont(numbers, math.max(8, math.floor(size * 0.56 * ns.db.timerSize + 0.5)), "OUTLINE")
     icon.count:SetFont(numbers, math.max(7, math.floor(size * 0.42 + 0.5)), "OUTLINE")
@@ -214,6 +222,7 @@ local function ShowIcon(icon, aura)
     local fresh = not icon:IsShown() or icon.auraName ~= aura.name or icon.auraIcon ~= aura.icon
     icon.auraName, icon.auraIcon = aura.name, aura.icon
     icon.texture:SetTexture(aura.icon)
+    icon.vivid:SetTexture(aura.icon)
     icon.count:SetText(aura.count and aura.count > 1 and aura.count or "")
     local color = TYPE_COLORS[aura.kind or ""]
     if color then icon.glow:SetGlowColor(color[1], color[2], color[3], 0.7) end

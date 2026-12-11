@@ -294,4 +294,5 @@ New files / TOC changes need a full client restart, not /reload.
 - Every aura icon (Auras NewIcon, also cooldowns and the cc icon): swipe 25% black (was 60%), and the
   timer sits at the bottom on a soft dark band (media glow_edge turned upward, 65% of icon height,
   shown with the timer), so spell art stays bright and numbers readable (L: too dark, then numbers lost).
+- Color boost (L: more vibrance): each icon has a second copy of its art in ADD blend at 35% (VIVID, icon.vivid); swipe 15%, band 55% high at 75% black.
 - Compile checked (luajit, cloud container); Cooldowns harness rerun. Untested in game.
