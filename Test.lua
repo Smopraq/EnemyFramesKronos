@@ -113,7 +113,8 @@ local function BGSamples(size)
         local cast = inSight and i % 2 == 1 and BG_CASTS[class] or nil
         -- (the sample format above; 16: a player, 17: a stand-in, 18: its auras)
         list[i] = { BG_NAMES[i], 0.25 + (i * 37 % 70) / 100, false, i == 4, false, nil, cast, nil, nil, nil,
-            3600 + i * 40, 60, nil, class, false, true, not inSight, inSight and SAMPLE_AURAS[i % #SAMPLE_AURAS + 1] }
+            3600 + i * 40, i == 4 and 57 or 60, nil, class, -- (one below 60: its level shows)
+            false, true, not inSight, inSight and SAMPLE_AURAS[i % #SAMPLE_AURAS + 1] }
     end
     return list
 end
@@ -219,6 +220,7 @@ local function ShowSample(sample, enemy, i)
         if ns.StyleStandIn then ns.StyleStandIn(sample, enemy[1], enemy[14]) end
         return
     end
+    if ns.ShowStandInMarks then ns.ShowStandInMarks(sample) end
     ShowSampleLife(sample, enemy, live[i])
     sample.selection:SetAlpha(enemy[5] and 1 or 0)
     sample.health:SetAlpha(enemy[15] and ns.FADED or 1)

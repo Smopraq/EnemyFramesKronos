@@ -67,9 +67,22 @@ local function StyleStandIn(row, name, class)
     local onBar = color and ns.db.barColor == "CLASS"
     row.health:SetStatusBarColor(onBar and color.r or 0.35, onBar and color.g or 0.35, onBar and color.b or 0.38)
     row.health:SetAlpha(onBar and 0.55 or (ns.FADED or 0.4))
-    row.aggro:SetAlpha(0) -- (no aggro mark: nothing is known about a player out of sight)
+    -- No red marks: nothing is known about a player out of sight. Hidden,
+    -- not just clear (L still saw a red border on every stand-in), so no
+    -- later alpha change can bring them back: the aggro mark, the threat
+    -- warning and the low health glow. (ShowStandInMarks shows them again.)
+    row.aggro:Hide()
+    if row.warning then row.warning.aggro:Hide() end
+    row.lowHealth:Hide()
     row.cell:SetAlpha(0.6) -- not visible now
     row.top:SetAlpha(0.75) -- (the text ignores the cell's alpha)
+end
+
+-- A config mode sample that is a live bar again (Test.lua).
+local function ShowStandInMarks(row)
+    row.aggro:Show()
+    if row.warning then row.warning.aggro:SetShown(ns.db.threatWarning) end
+    row.lowHealth:Show()
 end
 
 local function Row(name)
@@ -363,4 +376,4 @@ ns.InRoster, ns.RosterActive, ns.RosterList, ns.ParkRoster, ns.StyleRoster =
     InRoster, RosterActive, RosterList, ParkRoster, StyleRoster
 ns.RosterRows = rows
 ns.InBG = function() return inBG end
-ns.StyleStandIn, ns.SortRoster = StyleStandIn, SortRoster -- (GroupTarget.lua reads it)
+ns.StyleStandIn, ns.SortRoster, ns.ShowStandInMarks = StyleStandIn, SortRoster, ShowStandInMarks -- (GroupTarget.lua reads it)

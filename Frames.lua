@@ -367,6 +367,29 @@ local function PlaceName(slot)
     slot.info:SetPoint("RIGHT", slot.hp, "LEFT", -4, 0)
     slot.info:SetShown(twoLines)
     slot.hp:SetShown(twoLines)
+    -- Battleground frames (L): the name big at the top left, the level small
+    -- right after it (only below 60, InfoText), the health big at the bottom
+    -- right, who they're attacking at the bottom left; the debuffs go small
+    -- inside the top right (Auras.lua).
+    if twoLines and ns.bgProfile then
+        slot.name:ClearAllPoints()
+        slot.name:SetWidth(0) -- (as wide as the name)
+        slot.name:SetPoint("TOPLEFT", slot.cell, "TOPLEFT", left, -2)
+        slot.info:ClearAllPoints()
+        slot.info:SetPoint("BOTTOMLEFT", slot.name, "BOTTOMRIGHT", 3, 1)
+        slot.hp:ClearAllPoints()
+        slot.hp:SetPoint("BOTTOMRIGHT", slot.cell, "BOTTOMRIGHT", -4, 2)
+        local you = slot.targetYou
+        you:ClearAllPoints()
+        you:SetPoint("BOTTOMLEFT", slot.cell, "BOTTOMLEFT", 4, 2)
+        targetName:ClearAllPoints()
+        if you:IsShown() then
+            targetName:SetPoint("BOTTOMLEFT", you, "BOTTOMRIGHT", 2, 0)
+        else
+            targetName:SetPoint("BOTTOMLEFT", slot.cell, "BOTTOMLEFT", 4, 3)
+        end
+        targetName:SetJustifyH("LEFT")
+    end
     level:ClearAllPoints()
     level:SetPoint("RIGHT", slot.name, "LEFT", -2, 0)
     level:SetWidth(LevelWidth())
@@ -742,6 +765,15 @@ local function ApplyStyle(slot)
         local file, size, flags = text:GetFont()
         text:SetFont(file, math.max(8, size - 1), flags)
     end
+    -- Battleground frames (L): a big name and health, a small level.
+    if ns.bgProfile and not tot then
+        local file, size, flags = slot.name:GetFont()
+        slot.name:SetFont(file, size + 4, flags)
+        file, size, flags = slot.hp:GetFont()
+        slot.hp:SetFont(file, size + 4, flags)
+        file, size, flags = slot.info:GetFont()
+        slot.info:SetFont(file, math.max(8, size - 1), flags)
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -960,7 +992,9 @@ end
 local function InfoText(level, classification, creatureType, className, class, isPlayer)
     local elite = classification == "elite" or classification == "rareelite" or classification == "worldboss"
     local parts = {}
-    if level and level > 0 then
+    if ns.bgProfile and isPlayer and level and level >= (MAX_PLAYER_LEVEL or 60) then
+        -- Battleground frames: no level at 60; it only says something below (L).
+    elseif level and level > 0 then
         parts[1] = ("|cff%s%d%s|r"):format(Hex(GetCreatureDifficultyColor(level)), level, elite and "+" or "")
     else
         parts[1] = "|cffff3030??|r"

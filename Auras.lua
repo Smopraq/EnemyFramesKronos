@@ -188,8 +188,19 @@ local function ShowIconTime(icon, left)
 end
 
 -- Size and fonts, from the Icon size, Timer size and Show settings.
-local function StyleIcon(icon)
-    local size = IconSize()
+-- Battleground frames (L): the debuffs and buffs small, inside the bar's
+-- top right, so the space beside the bar is free (crowd control's icon
+-- stays full size, left of the bar).
+local function Inside()
+    return ns.bgProfile and ns.db.style ~= "TOT"
+end
+local function AuraSize()
+    if Inside() then return math.max(10, math.floor(ns.db.barHeight * 0.42 + 0.5)) end
+    return IconSize()
+end
+
+local function StyleIcon(icon, size)
+    size = size or IconSize()
     icon:SetSize(size, size)
     local numbers = NumberFontNormal and NumberFontNormal:GetFont() or STANDARD_TEXT_FONT
     icon.timer:SetFont(numbers, math.max(8, math.floor(size * 0.56 * ns.db.timerSize + 0.5)), "OUTLINE")
@@ -504,7 +515,7 @@ end
 local function StyleAuras(slot)
     local parts = slot.auras
     if not parts then return end
-    for _, icon in ipairs(parts.icons) do StyleIcon(icon) end
+    for _, icon in ipairs(parts.icons) do StyleIcon(icon, AuraSize()) end
     StyleIcon(parts.ccIcon)
     StyleCrowdControlBar(parts.ccBar)
     parts.styled = true
@@ -516,10 +527,13 @@ end
 local function PlaceAuras(slot)
     local parts = slot.auras
     if not parts then return end
+    local inside = Inside()
     for _, icon in ipairs(parts.icons) do
         if icon.offset then
             icon:ClearAllPoints()
-            if slot.mirrored then
+            if inside then
+                icon:SetPoint("TOPRIGHT", slot.cell, "TOPRIGHT", -icon.offset, -2)
+            elseif slot.mirrored then
                 icon:SetPoint("RIGHT", slot.cell, "LEFT", -icon.offset, 0)
             else
                 icon:SetPoint("LEFT", slot.cell, "RIGHT", icon.offset, 0)
@@ -540,8 +554,10 @@ local function Show(slot, debuffs, buffs, cc, ccIcon)
     if not (slot.auras or #debuffs > 0 or #buffs > 0 or cc or ccIcon) then return end
     local parts = Parts(slot)
     if not parts.styled then StyleAuras(slot) end
-    local size, icons, used = IconSize(), parts.icons, 0
-    local x = ICON_GAP
+    local inside = Inside()
+    local size, icons, used = AuraSize(), parts.icons, 0
+    local gap = inside and 1 or ICON_GAP
+    local x = inside and 2 or ICON_GAP
     local function Place(aura)
         used = used + 1
         local icon = icons[used]
@@ -550,12 +566,12 @@ local function Show(slot, debuffs, buffs, cc, ccIcon)
         ShowIcon(icon, aura)
     end
     for _, aura in ipairs(debuffs) do Place(aura) end
-    if #debuffs > 0 then x = x - 1 + ICON_GAP end
+    if #debuffs > 0 then x = x - 1 + gap end
     for _, aura in ipairs(buffs) do Place(aura) end
     for i = used + 1, #icons do
         if icons[i]:IsShown() or icons[i].auraName then HideIcon(icons[i]) end
     end
-    parts.ccOffset = x + ICON_GAP - 1 -- (mirrored: past the debuffs)
+    parts.ccOffset = inside and ICON_GAP or x + ICON_GAP - 1 -- (mirrored: past the debuffs)
     if ccIcon then ShowIcon(parts.ccIcon, ccIcon) else HideIcon(parts.ccIcon) end
     PlaceAuras(slot)
     if cc then ShowCrowdControlBar(slot, parts.ccBar, cc) else HideCrowdControlBar(parts.ccBar) end

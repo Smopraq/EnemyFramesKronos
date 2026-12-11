@@ -9,7 +9,7 @@ Plan doc (older): https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
 Latest code tag: rollback/2026-11-23-13 (commit 4b676e3); handoff tags -14/-15/-16. Full history in git log.
 
 ## Current state (2026-12-11, thread "Build config mode and aggro fix")
-Latest code: see `git tag` (rollback/2026-12-11-8 = config mode + aggro fix).
+Latest code: see `git tag` (rollback/2026-12-11-8 = config mode + aggro fix; -14 = BG frame look).
 rollback/2026-12-11-6 = last state before config mode.
 - BG roster (Roster.lua), GroupTarget.lua, Max bars, fades: built earlier,
   see git log. BG features untested in a BG (L avoids PvP).
@@ -37,6 +37,17 @@ rollback/2026-12-11-6 = last state before config mode.
   cast bar +10, crowd-control bar +12, aura holder +14. Border Thickness
   is 1-3 px (default 2; saved values above 3 are clamped). Soft glow also
   shows a 3 px left-edge stripe in the highlight color.
+- BG frame look (thread "Fix BG frame name and level text", tag
+  rollback/2026-12-11-14, untested in game): in the BG profile the name is
+  big (Text size + 4) at the top left, the level small right after it and
+  only below 60 (InfoText), the health big (+4) at the bottom right, who
+  they attack at the bottom left (Frames.lua PlaceName/ApplyStyle). Debuffs
+  and buffs small (40% of bar height) inside the bar's top right (Auras.lua
+  Inside/AuraSize); the crowd control icon stays full size left of the bar.
+  Red border on out-of-sight bars: source not proven by reading; stand-ins
+  now Hide() the aggro mark, threat warning and low health glow
+  (Roster.lua StyleStandIn; ShowStandInMarks for live samples).
+  L wants enemy cooldowns emphasized next to the bar (own thread, not built).
 - Not done yet (agreed earlier, need L's go): layout presets including
   "Cast behind"; cast-tracked enemy cooldowns; List.lua's per-frame
   OnUpdate scripts (rule break, fix later).
