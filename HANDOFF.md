@@ -305,3 +305,9 @@ New files / TOC changes need a full client restart, not /reload.
   light bevel, lit up by the VIVID ADD copy (inferred, not proven). Icon glow (made white) is now hidden with
   Hide()/SetShown instead of alpha 0, so it can never show white.
 - VIVID kept (L undecided). A previous worker's uncommitted VIVID removal is saved as .git/prev-worker-vivid-removal.patch.
+- AV / two lists fix (tag rollback/2026-12-11-23): when a row changed side (slot.mirrored), only debuffs and
+  the strip moved; cooldown icons stayed right and covered the right list. Cooldowns.lua now keeps icon.cooldownX
+  and ns.PlaceCooldowns(slot) re-anchors them (List.lua calls it). L: left list all left, right list all right;
+  List sets slot.rightList and the cc icon goes past the strip there. IconRoom still ignores cooldown width.
+- Next (plan proposed, waiting for L's go): distinct looks for active consumable buff (green), pot cooldown
+  (greyed), engineering (orange/bronze), CC debuffs (red, first).

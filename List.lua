@@ -166,7 +166,7 @@ local function TwoSpot(index, height, rows, up, leftward, titleRoom)
     if leftward then x = x + frameWidth - (2 * room + 2 * frameWidth + TWO_GAP) end
     local side = leftward and "RIGHT" or "LEFT"
     local y = up and (titleRoom + (row + 1) * height - ns.db.spacing) or -(titleRoom + row * height)
-    return "TOP" .. side, (up and "BOTTOM" or "TOP") .. side, x, y, column == 0
+    return "TOP" .. side, (up and "BOTTOM" or "TOP") .. side, x, y, column == 0, column > 0
 end
 
 local function Spot(index, width, height)
@@ -191,12 +191,13 @@ local function PlaceList(list, frame, label, name, width, height, left, count)
         local slot = list[index]
         if slot then
             bars = bars + 1
-            local point, relPoint, x, y, mirrored = Spot(index, width, height)
+            local point, relPoint, x, y, mirrored, rightList = Spot(index, width, height)
             slot.cell:ClearAllPoints()
             slot.cell:SetPoint(point, frame, relPoint, x, y)
-            mirrored = mirrored or nil
-            if slot.mirrored ~= mirrored then
-                slot.mirrored = mirrored
+            mirrored, rightList = mirrored or nil, rightList or nil
+            if slot.mirrored ~= mirrored or slot.rightList ~= rightList then
+                slot.mirrored, slot.rightList = mirrored, rightList
+                if ns.PlaceCooldowns then ns.PlaceCooldowns(slot) end -- (cooldowns, debuffs and strip: all to the other side)
                 if ns.PlaceAuras then ns.PlaceAuras(slot) end -- (debuffs to the other side)
             end
             Reveal(slot.cell)

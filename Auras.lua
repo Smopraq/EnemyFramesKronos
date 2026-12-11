@@ -621,6 +621,8 @@ local function PlaceAuras(slot)
     parts.ccIcon:ClearAllPoints()
     if slot.mirrored then
         parts.ccIcon:SetPoint("RIGHT", slot.cell, "LEFT", -(parts.ccOffset or ICON_GAP), 0)
+    elseif slot.rightList then -- (L: the right BG list's icons all go right, past the strip)
+        parts.ccIcon:SetPoint("LEFT", slot.cell, "RIGHT", parts.ccOffset or ICON_GAP, 0)
     else
         parts.ccIcon:SetPoint("RIGHT", slot.cell, "LEFT", -ICON_GAP, 0)
     end

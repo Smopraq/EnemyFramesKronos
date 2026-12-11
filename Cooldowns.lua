@@ -234,6 +234,24 @@ end
 -- control's icon in a mirrored list) move past (Auras.lua).
 local function Room(slot) return slot.cooldownRoom or 0 end
 
+-- An icon on its side of the bar: rightward, or leftward in a mirrored
+-- list (the left one of two BG lists; List.lua flips it on a layout change).
+local function Anchor(slot, icon)
+    icon:ClearAllPoints()
+    if slot.mirrored then
+        icon:SetPoint("RIGHT", slot.cell, "LEFT", -icon.cooldownX, 0)
+    else
+        icon:SetPoint("LEFT", slot.cell, "RIGHT", icon.cooldownX, 0)
+    end
+end
+local function PlaceCooldowns(slot)
+    local parts = slot.cooldowns
+    if not parts then return end
+    for _, icon in ipairs(parts.icons) do
+        if icon.cooldownX then Anchor(slot, icon) end
+    end
+end
+
 local function SetRoom(slot, room)
     local old = slot.cooldownRoom or 0
     if room == old then return end
@@ -271,13 +289,8 @@ local function Show(slot, list)
                 StyleIcon(icon, size)
                 icon.cooldownSize = size
             end
-            icon:ClearAllPoints()
-            local x = STRIP_START + (i - 1) * (size + 1)
-            if slot.mirrored then
-                icon:SetPoint("RIGHT", slot.cell, "LEFT", -x, 0)
-            else
-                icon:SetPoint("LEFT", slot.cell, "RIGHT", x, 0)
-            end
+            icon.cooldownX = STRIP_START + (i - 1) * (size + 1)
+            Anchor(slot, icon)
             ShowIcon(icon, sorted[i]) -- (no glow unless it's a dispel type)
             if sorted[i].active then
                 icon.glow:SetGlowColor(ACTIVE_GLOW[1], ACTIVE_GLOW[2], ACTIVE_GLOW[3], 0.9)
@@ -417,3 +430,4 @@ local function ShowSampleCooldowns(sample, class, index, still)
 end
 
 ns.UpdateCooldowns, ns.CooldownRoom, ns.ShowSampleCooldowns = UpdateCooldowns, Room, ShowSampleCooldowns
+ns.PlaceCooldowns = PlaceCooldowns -- (List.lua: a row moved to the other side)
