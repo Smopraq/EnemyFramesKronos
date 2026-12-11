@@ -17,7 +17,7 @@
 --   Frames.lua       an enemy's frame, and casts
 --   Auras.lua        debuffs, buffs you can dispel and crowd control
 --   List.lua         who's listed, and the layout
---   Test.lua         /efk test samples and the slash command
+--   Test.lua         /efkc config mode samples and the slash commands
 --   Kronos.lua       what Clicking provided in 12.x, and stand-ins
 --   Settings.lua     the settings window (/efk)
 --   EnemyFrames.lua  loading and events

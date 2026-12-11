@@ -3,7 +3,7 @@
 -- without pulling mobs. Two states: World, and Battleground (a made-up enemy
 -- team, with the battleground frames' own position and settings). They
 -- lose and gain health, switch targets, and two of them cast over and over.
--- /efk test turns them on and off (/efk test still: nothing moves or casts;
+-- /efkc turns them on and off (/efkc still: nothing moves or casts;
 -- /efk alone opens the settings window, Settings.lua);
 -- a fight or a loading screen ends them.
 -- They also show debuffs (with stacks and the time left), buffs you can
@@ -340,20 +340,23 @@ end
 SLASH_ENEMYFRAMESKRONOS1, SLASH_ENEMYFRAMESKRONOS2 = "/efk", "/enemyframes"
 SlashCmdList.ENEMYFRAMESKRONOS = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
-    if msg == "config" or msg == "test" then
-        ToggleTest()
-    elseif msg == "config still" or msg == "test still" or msg == "still" then
-        ToggleTest(true)
-    elseif msg == "auras" and ns.PrintAuras then
+    if msg == "auras" and ns.PrintAuras then
         ns.PrintAuras()
     elseif (msg == "" or msg == "options") and ns.ToggleSettings then
         ns.ToggleSettings()
     else
         print("|cffff5e00Enemy Frames|r: /efk - the settings window, open or closed")
-        print("|cffff5e00Enemy Frames|r: /efk config - config mode: sample frames to set up the world's and the battleground's frames")
-        print("|cffff5e00Enemy Frames|r: /efk config still - the same, standing still and not casting")
+        print("|cffff5e00Enemy Frames|r: /efkc - config mode: sample frames to set up the world's and the battleground's frames")
+        print("|cffff5e00Enemy Frames|r: /efkc still - the same, standing still and not casting")
         print("|cffff5e00Enemy Frames|r: /efk auras - your target's auras as the game gives them (to check timers)")
     end
+end
+
+-- /efkc: config mode on or off (/efkc still: nothing moves or casts).
+SLASH_ENEMYFRAMESKRONOSCONFIG1 = "/efkc"
+SlashCmdList.ENEMYFRAMESKRONOSCONFIG = function(msg)
+    msg = (msg or ""):lower():match("^%s*(.-)%s*$")
+    ToggleTest(msg == "still")
 end
 
 ns.ShowSamples, ns.EndTest, ns.ToggleTest = ShowSamples, EndTest, ToggleTest

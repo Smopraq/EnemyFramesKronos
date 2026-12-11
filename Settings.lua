@@ -3,7 +3,7 @@
 -- a dark panel with a thin dark edge and a soft shadow, tabs on the left,
 -- two columns of settings on the right, and a help line at the bottom that
 -- explains the setting under the mouse. Every change shows at once, also on
--- the /efk test samples. (1.14.2 has no Settings.* API: this replaces the
+-- the /efkc config mode samples. (1.14.2 has no Settings.* API: this replaces the
 -- 12.x version's Blizzard pages.)
 --
 -- Sections: What a change updates, Look, Widgets, The pages, The window.
@@ -490,7 +490,7 @@ local function Both(a, b) return function() return a() and b() end end
 -- The Battleground page: only while the battleground frames are the ones
 -- being set up (in a battleground, or config mode's Battleground state).
 local function BG() return ns.bgProfile end
-local BG_TIP = " Pick Battleground on the config bar (/efk config) to set it up."
+local BG_TIP = " Pick Battleground on the config bar (/efkc) to set it up."
 
 -- Class color on: Bar and Name and bar color the bars by class (Bar color:
 -- Class colors); Name leaves the bars hostile red.

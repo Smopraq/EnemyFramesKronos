@@ -13,7 +13,7 @@ Latest code: see `git tag` (rollback/2026-12-11-8 = config mode + aggro fix).
 rollback/2026-12-11-6 = last state before config mode.
 - BG roster (Roster.lua), GroupTarget.lua, Max bars, fades: built earlier,
   see git log. BG features untested in a BG (L avoids PvP).
-- Config mode replaces test mode: `/efk config` (also `/efk test`), or the
+- Config mode replaces test mode: `/efkc` (`/efkc still`: frozen), or the
   settings window's "Config mode" button. A config bar at the top of the
   screen: World / Battleground, preview team WSG 10 / AB 15 / AV 40,
   Settings, Done. Dragging the list title works in config mode even when
@@ -114,7 +114,7 @@ target style, Beta options.
   numbers (MobHealth3 bridge), enemy's target, elite icon, raid marker, soft
   glows (target blue, focus gold, mouseover white, aggro red), casts via
   embedded LibClassicCasterino, debuffs/dispellable buffs/crowd control via
-  UnitAura (+ embedded LibClassicDurations fallback). `/efk test`, `/efk
+  UnitAura (+ embedded LibClassicDurations fallback). (now `/efkc`; was `/efk test`, `/efk
   test still`, `/efk auras`.
 - Settings window (Settings.lua), addon's own dark soft style, `/efk`,
   Escape closes, Interface > AddOns entry. 7 tabs. Cast bar over/under the

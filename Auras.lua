@@ -198,7 +198,7 @@ local function StyleIcon(icon)
 end
 
 -- aura: { name, icon, count, kind ("Magic", ..., "Enrage" or nil), duration,
--- expiration, frozen (seconds left that stay: /efk test still), loop (a
+-- expiration, frozen (seconds left that stay: /efkc still), loop (a
 -- test sample's: starts over at its end) }.
 local function ShowIcon(icon, aura)
     local fresh = not icon:IsShown() or icon.auraName ~= aura.name or icon.auraIcon ~= aura.icon
