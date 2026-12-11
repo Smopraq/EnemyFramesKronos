@@ -131,9 +131,41 @@ function ns.BGKind(previewSize)
     local id = select(8, GetInstanceInfo())
     return BG_MAPS[id] or "OTHER"
 end
+-- Each battleground also keeps its own layout (the preset keys, bgLayouts;
+-- db.layoutKind: which one the settings hold now). Alterac Valley starts
+-- out Compact (L: 40 bars), the others as the settings are.
+local function UseBGLayout(kind)
+    local keys, layouts = ns.PRESET_KEYS, db.bgLayouts or {}
+    db.bgLayouts = layouts
+    local from = db.layoutKind
+    if from == kind or not keys then return end
+    if from then
+        local saved = {}
+        for _, key in ipairs(keys) do saved[key] = db[key] end
+        layouts[from] = saved
+    end
+    db.layoutKind = kind
+    local wanted = layouts[kind]
+    if not wanted and kind == "AV" then
+        for _, preset in ipairs(ns.PRESETS) do
+            if preset[1] == "COMPACT" then wanted = preset[3] end
+        end
+    end
+    if not wanted then return end
+    local changed
+    for _, key in ipairs(keys) do
+        if wanted[key] ~= nil and db[key] ~= wanted[key] then db[key], changed = wanted[key], true end
+    end
+    if changed then
+        if ns.ApplyAllSettings then ns.ApplyAllSettings() else UpdateSize() end
+        if ns.RefreshSettings then ns.RefreshSettings() end
+    end
+end
+
 function ns.UseBGScale(kind)
     if not ns.bgProfile then ns.bgKind = nil return end
     ns.bgKind = kind
+    UseBGLayout(kind)
     db.bgScales = db.bgScales or {}
     local scale = db.bgScales[kind] or db.frameScale
     if scale ~= db.frameScale then

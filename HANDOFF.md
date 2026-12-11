@@ -309,5 +309,8 @@ New files / TOC changes need a full client restart, not /reload.
   the strip moved; cooldown icons stayed right and covered the right list. Cooldowns.lua now keeps icon.cooldownX
   and ns.PlaceCooldowns(slot) re-anchors them (List.lua calls it). L: left list all left, right list all right;
   List sets slot.rightList and the cc icon goes past the strip there. IconRoom still ignores cooldown width.
+- AV layout (tag rollback/2026-12-11-24, L: "compact preset is it, default for av"): each BG kind keeps its
+  own preset-key values (db.bgLayouts[kind], db.layoutKind = whose values the settings hold; EnemyFrames.lua
+  UseBGLayout, run from ns.UseBGScale). AV starts as Compact; WSG/AB keep the settings as they are.
 - Next (plan proposed, waiting for L's go): distinct looks for active consumable buff (green), pot cooldown
   (greyed), engineering (orange/bronze), CC debuffs (red, first).
