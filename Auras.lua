@@ -593,79 +593,22 @@ local function Parts(slot)
     return parts
 end
 
--- The strips beside the bar (L): one dark backing each, with the addon's
--- thin black edge and soft shadow.
+-- The icons beside the bar: no backing (L: each icon's outline and shadow
+-- follow its shape), no separator line (L), only a gap.
 -- One list (WSG, AB, the world), L: on the bar's right what is ACTIVE now
 -- (crowd control on them, effects of their potions, gear and skills, their
 -- buffs you can dispel), bigger and glowing in its kind's color, the one
 -- that ends soonest nearest the bar; on its left what is waiting: their
--- cooldowns (the soonest back nearest), a thin separator, then their
+-- cooldowns (the soonest back nearest), a small gap, then their
 -- debuffs. Two lists (AV), L: one row on each list's outer side, at most
 -- MAX_ROW icons: the active ones first, then PvP trinket and consumable
 -- cooldowns.
-local STRIP_PAD, SEPARATOR = 2, 5 -- (the separator line sits in the middle of its gap)
-local STRIP_START = ICON_GAP + STRIP_PAD -- (the first icon: the backing keeps a gap from the bar)
+local STRIP_PAD, SEPARATOR = 2, 5 -- (SEPARATOR: the gap between cooldowns and debuffs)
+local STRIP_START = ICON_GAP + STRIP_PAD -- (the first icon's gap from the bar)
 local MAX_ACTIVE, MAX_WAITING, MAX_WAIT_COOLDOWNS, MAX_ROW = 4, 8, 5, 4
 local none = {}
 local hot, waiting = {}, {}
 
-local function NewBacking(slot)
-    local strip = CreateFrame("Frame", nil, slot.cell)
-    strip:SetFrameLevel(slot.health:GetFrameLevel() + 13) -- (under the icons' holder, + 14)
-    strip:SetIgnoreParentAlpha(true) -- (as the icons: an out-of-sight row is dimmed, its strip isn't)
-    -- (L: the black outline follows the shape) no square backing: each icon
-    -- has its own dark edge and soft shadow in its shape; the strip keeps
-    -- only the separator.
-    local halo = strip:CreateTexture(nil, "ARTWORK", nil, 1) -- (the separator's faint glow)
-    halo:SetWidth(3)
-    local line = strip:CreateTexture(nil, "ARTWORK", nil, 2)
-    line:SetWidth(1)
-    strip.line, strip.halo = line, halo
-    return strip
-end
-
--- A backing (key: "strip" outer side, "sideStrip" the other) from the bar
--- to width (where the last icon ends; 0: none), height the tallest icon's;
--- separator: where the cooldowns end (nil: no separator).
-local function FitStrip(slot, key, leftward, width, height, separator)
-    local strip = slot[key]
-    if width == 0 then
-        if strip then strip:Hide() end
-        return
-    end
-    if not strip then
-        strip = NewBacking(slot)
-        slot[key] = strip
-    end
-    local from = STRIP_START - STRIP_PAD
-    strip:ClearAllPoints()
-    strip:SetSize(width + STRIP_PAD - from, height + 2 * STRIP_PAD)
-    if leftward then
-        strip:SetPoint("RIGHT", slot.cell, "LEFT", -from, 0)
-    else
-        strip:SetPoint("LEFT", slot.cell, "RIGHT", from, 0)
-    end
-    strip.line:SetShown(separator ~= nil)
-    strip.halo:SetShown(separator ~= nil)
-    if separator then
-        local at = separator + math.floor(SEPARATOR / 2) - from -- (from the strip's edge at the bar)
-        local r, g, b = ns.ColorRGB("highlightColor")
-        strip.line:SetColorTexture(r, g, b, 0.9)
-        strip.halo:SetColorTexture(r, g, b, 0.3)
-        for _, part in ipairs({ { strip.line, 0 }, { strip.halo, -1 } }) do
-            local texture, x = part[1], at + part[2]
-            texture:ClearAllPoints()
-            if leftward then
-                texture:SetPoint("TOPRIGHT", strip, "TOPRIGHT", -x, -STRIP_PAD)
-                texture:SetPoint("BOTTOMRIGHT", strip, "BOTTOMRIGHT", -x, STRIP_PAD)
-            else
-                texture:SetPoint("TOPLEFT", strip, "TOPLEFT", x, -STRIP_PAD)
-                texture:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", x, STRIP_PAD)
-            end
-        end
-    end
-    strip:Show()
-end
 
 -- Ending soonest first; no end (a buff without a known duration) last.
 local function ByEnd(a, b)
@@ -728,25 +671,21 @@ local function Layout(slot)
     end
     -- The outer side: the active icons (two lists: the whole row).
     local outward = slot.mirrored and true or false
-    local x, count, tallest = STRIP_START, 0, 0
+    local x, count = STRIP_START, 0
     for _, aura in ipairs(hot) do
         if count >= (two and MAX_ROW or MAX_ACTIVE) then break end
         count = count + 1
         x = Place(aura, x, big, outward, true)
-        tallest = big
     end
     if two then
         for _, cd in ipairs(waiting) do
             if count >= MAX_ROW then break end
             count = count + 1
             x = Place(cd, x, size, outward)
-            tallest = math.max(tallest, size)
         end
     end
-    FitStrip(slot, "strip", outward, count > 0 and x - 1 or 0, tallest)
-    -- The other side (one list): cooldowns, the separator, debuffs.
+    -- The other side (one list): cooldowns, a gap, debuffs.
     count, x = 0, STRIP_START
-    local separator
     if not two then
         local leftward = not outward
         for _, cd in ipairs(waiting) do
@@ -755,10 +694,7 @@ local function Layout(slot)
             x = Place(cd, x, size, leftward)
         end
         if data and #data.debuffs > 0 and count < MAX_WAITING then
-            if count > 0 then
-                separator = x - 1
-                x = separator + SEPARATOR
-            end
+            if count > 0 then x = x - 1 + SEPARATOR end
             for _, aura in ipairs(data.debuffs) do
                 if count >= MAX_WAITING then break end
                 count = count + 1
@@ -766,7 +702,6 @@ local function Layout(slot)
             end
         end
     end
-    FitStrip(slot, "sideStrip", not outward, count > 0 and x - 1 or 0, size, separator)
     for i = used + 1, #icons do
         if icons[i]:IsShown() or icons[i].auraName then HideIcon(icons[i]) end
     end
