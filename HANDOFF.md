@@ -262,3 +262,22 @@ New files / TOC changes need a full client restart, not /reload.
 - Visual polish matters: soft glows, thin dark borders, no hard boxes
   (Kui nameplate look). "Amazing, not good."
 - Verify before claiming; flag guesses plainly.
+
+## Potion, healthstone and explosive cooldowns (2026-12-11, thread "Add pot and explosive cooldowns")
+- Plan step 1 of project file efk-pvp-auras/PLAN.md, in Cooldowns.lua (ITEMS + GROUPS tables, untested in game).
+- Three shared groups, one icon each (shows the last item used): POTION 120 s, STONE (healthstones,
+  Whipper Root, Night Dragon's Breath, Demonic/Dark Rune) 120 s, EXPLOSIVE 60 s. Item categories from
+  jimsproxy build-single/CSV/ItemEffect1.csv (SpellCategoryID 4 / 1153 / 24); spell names and buff
+  durations from 1.12.1 Spell.dbc (field 120 name, 30 duration index -> SpellDuration.dbc).
+- Buff phase: Free Action 30, Living Free Action 5, Invulnerability 6, Speed 15, Restoration 30,
+  Mighty Rage 20, Invisibility 18, Lesser Invisibility 15 s. While it lasts the icon has a green glow
+  (ACTIVE_GLOW) and counts the effect down, sorted first; a C_Timer at its end switches it to the
+  group cooldown. Only buffs shorter than the cooldown get this (protection potions last 1 h).
+- Own item cooldowns as a second icon: Invisibility / Lesser Invisibility 600 s, Goblin Sapper Charge 300 s.
+- Same-name check (rule 18): "Speed" and "Restoration" are also the BG power-ups, but those are cast
+  by the game object (vmangos GameObject.cpp trap CastSpell), so the player-source filter skips them.
+  "Speed" is also the Nifty Stopwatch trinket's spell: a stopwatch use shows as a Swiftness Potion.
+- Config mode samples (ShowSampleCooldowns): every 3rd bar PvP trinket, the next a Free Action Potion
+  with green glow, the next a Thorium Grenade cooldown.
+- Checked in a stubbed luajit harness (cloud container): glow phase, switch to cooldown, own cd, samples.
+  Inferred, needs a game test: item uses arrive as SPELL_CAST_SUCCESS from enemy players.

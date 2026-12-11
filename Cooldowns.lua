@@ -129,14 +129,78 @@ local SPELLS = {
 }
 local RESETS = { [14185] = "ROGUE", [12472] = "FROST" } -- Preparation, Cold Snap
 
--- byName[spell name] = { id, seconds, group, icon, key }; key: what a cast
--- puts on cooldown (the shared category, or the name).
+-- Potions, healthstones / runes and explosives: each group shares one
+-- cooldown, so one icon per group shows the last one used. Item cooldown
+-- categories from jimsproxy CSV ItemEffect1.csv (SpellCategoryID 4 = 120 s,
+-- 1153 = 120 s, 24 = 60 s). Spell ID = { group, buff seconds, own seconds }.
+-- Buff: how long its effect stays on the user (1.12.1 Spell.dbc duration),
+-- only where that's shorter than the group's cooldown; while it lasts the
+-- icon glows green and counts the effect down, then shows the cooldown.
+-- Own: an item cooldown of its own besides the group's (a second icon).
+-- Names as Spell.dbc has them; same-name spells checked: the battleground
+-- power-ups "Speed" / "Restoration" are cast by their object, not a player.
+local GROUPS = { POTION = 120, STONE = 120, EXPLOSIVE = 60 }
+local ITEMS = {
+    -- Potions (item category 4)
+    [6615] = { "POTION", 30 }, -- Free Action
+    [24364] = { "POTION", 5 }, -- Living Free Action
+    [3169] = { "POTION", 6 }, -- Invulnerability (Limited Invulnerability Potion)
+    [2379] = { "POTION", 15 }, -- Speed (Swiftness Potion)
+    [11359] = { "POTION", 30 }, -- Restoration (Restorative Potion)
+    [17528] = { "POTION", 20 }, -- Mighty Rage
+    [11392] = { "POTION", 18, 600 }, -- Invisibility
+    [3680] = { "POTION", 15, 600 }, -- Lesser Invisibility
+    [17534] = { "POTION" }, -- Healing Potion (Major; every rank has this name)
+    [17531] = { "POTION" }, -- Restore Mana (Major; every rank has this name)
+    [17540] = { "POTION" }, -- Greater Stoneshield
+    [17543] = { "POTION" }, -- Fire Protection (also the lesser potion's name)
+    [17544] = { "POTION" }, -- Frost Protection
+    [17546] = { "POTION" }, -- Nature Protection
+    [17548] = { "POTION" }, -- Shadow Protection
+    [17549] = { "POTION" }, -- Arcane Protection
+    [11364] = { "POTION" }, -- Resistance (Magic Resistance Potion)
+    -- Healthstones and runes (item category 1153)
+    [11732] = { "STONE" }, -- Major Healthstone (and its talented versions)
+    [5723] = { "STONE" }, -- Greater Healthstone
+    [5720] = { "STONE" }, -- Healthstone
+    [6263] = { "STONE" }, -- Lesser Healthstone
+    [6262] = { "STONE" }, -- Minor Healthstone
+    [15700] = { "STONE" }, -- Whipper Root Tuber
+    [15701] = { "STONE" }, -- Night Dragon's Breath
+    [16666] = { "STONE" }, -- Demonic Rune
+    [27869] = { "STONE" }, -- Dark Rune
+    -- Explosives (item category 24)
+    [19769] = { "EXPLOSIVE" }, -- Thorium Grenade
+    [4068] = { "EXPLOSIVE" }, -- Iron Grenade
+    [13808] = { "EXPLOSIVE" }, -- M73 Frag Grenade
+    [23063] = { "EXPLOSIVE" }, -- Dense Dynamite
+    [12419] = { "EXPLOSIVE" }, -- Solid Dynamite
+    [8331] = { "EXPLOSIVE" }, -- Ez-Thro Dynamite (I and II)
+    [19821] = { "EXPLOSIVE" }, -- Arcane Bomb
+    [5134] = { "EXPLOSIVE" }, -- Flash Bomb
+    [4060] = { "EXPLOSIVE" }, -- Discombobulate (Discombobulator Ray)
+    [13241] = { "EXPLOSIVE", nil, 300 }, -- Goblin Sapper Charge
+    [19784] = { "EXPLOSIVE" }, -- Dark Iron Bomb
+    [12543] = { "EXPLOSIVE" }, -- Hi-Explosive Bomb
+    [12421] = { "EXPLOSIVE" }, -- Mithril Frag Bomb
+    [4069] = { "EXPLOSIVE" }, -- Big Iron Bomb
+}
+
+-- byName[spell name] = { id, seconds, group, icon, key, buff, own }; key:
+-- what a cast puts on cooldown (the shared category, or the name).
 local byName = {}
 for id, spell in pairs(SPELLS) do
     local name, _, icon = GetSpellInfo(id)
     if name then
         byName[name] = { id = id, name = name, seconds = spell[1], group = spell[2], icon = icon,
             key = type(spell[2]) == "number" and spell[2] or name }
+    end
+end
+for id, item in pairs(ITEMS) do
+    local name, _, icon = GetSpellInfo(id)
+    if name then
+        byName[name] = { id = id, name = name, seconds = GROUPS[item[1]], icon = icon, key = item[1],
+            buff = item[2], own = item[3] }
     end
 end
 
@@ -176,17 +240,28 @@ local function SetRoom(slot, room)
     if ns.ShiftAuras then ns.ShiftAuras(slot, room - old) end
 end
 
-local function SoonestFirst(a, b) return a.expiration < b.expiration end
+-- Effects still on the enemy first (a potion's Free Action), then the
+-- soonest back.
+local function Order(a, b)
+    if not a.active ~= not b.active then return a.active == true end
+    return a.expiration < b.expiration
+end
 local sorted = {}
+local ACTIVE_GLOW = { 0.25, 1, 0.35 } -- (bright green, the icon's own soft inner glow)
 
 -- list: cooldowns as ShowIcon takes them (name, icon, duration, expiration,
--- loop, frozen).
+-- loop, frozen), plus active (its effect is on the enemy). A cooldown whose
+-- effect still lasts is shown by its effect (cd.effect) until that ends.
 local function Show(slot, list)
     wipe(sorted)
-    for _, cd in pairs(list) do sorted[#sorted + 1] = cd end
+    local now = GetTime()
+    for _, cd in pairs(list) do
+        local effect = cd.effect
+        sorted[#sorted + 1] = effect and effect.expiration > now and effect or cd
+    end
     if #sorted == 0 and not slot.cooldowns then return end
     local parts = Parts(slot)
-    table.sort(sorted, SoonestFirst)
+    table.sort(sorted, Order)
     local size = IconSize()
     local count = math.min(#sorted, MAX_COOLDOWNS)
     for i, icon in ipairs(parts.icons) do
@@ -202,7 +277,11 @@ local function Show(slot, list)
             else
                 icon:SetPoint("LEFT", slot.cell, "RIGHT", x, 0)
             end
-            ShowIcon(icon, sorted[i])
+            ShowIcon(icon, sorted[i]) -- (no glow unless it's a dispel type)
+            if sorted[i].active then
+                icon.glow:SetGlowColor(ACTIVE_GLOW[1], ACTIVE_GLOW[2], ACTIVE_GLOW[3], 0.9)
+                icon.glow:SetAlpha(1)
+            end
         elseif icon:IsShown() then
             HideIcon(icon)
         end
@@ -254,10 +333,22 @@ local function Used(player, spell, now)
             if cd.group == finishes then list[key] = nil end
         end
     end
-    list[spell.key] = { name = spell.name, icon = spell.icon, duration = spell.seconds,
+    local cd = { name = spell.name, icon = spell.icon, duration = spell.seconds,
         expiration = now + spell.seconds, group = spell.group }
+    list[spell.key] = cd
+    local function Later() Refresh(player) end
+    if spell.buff then -- (its effect on them first, glowing; then this cooldown)
+        cd.effect = { name = spell.name, icon = spell.icon, duration = spell.buff,
+            expiration = now + spell.buff, active = true }
+        C_Timer.After(spell.buff + 0.05, Later)
+    end
+    if spell.own then -- (the item's own, longer cooldown: a second icon)
+        list[spell.name] = { name = spell.name, icon = spell.icon, duration = spell.own,
+            expiration = now + spell.own }
+        C_Timer.After(spell.own + 0.05, Later)
+    end
     Refresh(player)
-    C_Timer.After(spell.seconds + 0.05, function() Refresh(player) end) -- (then it's gone)
+    C_Timer.After(spell.seconds + 0.05, Later) -- (then it's gone)
 end
 
 local events = CreateFrame("Frame")
@@ -273,7 +364,7 @@ events:SetScript("OnEvent", function(_, event)
     if band(srcFlags, PLAYER) == 0 or band(srcFlags, HOSTILE) == 0 then return end
     local spell = byName[spellName]
     if not spell then
-        local name = spellId and spellId ~= 0 and SPELLS[spellId] and GetSpellInfo(spellId)
+        local name = spellId and spellId ~= 0 and (SPELLS[spellId] or ITEMS[spellId]) and GetSpellInfo(spellId)
         spell = name and byName[name]
         if not spell then return end
     end
@@ -298,6 +389,10 @@ local SAMPLES = {
     SHAMAN = { { 8042, 4 }, { 8177, 11 } },
 }
 local TRINKET = { 23276, 280 }
+-- The other samples: a Free Action Potion still on them (green glow, its
+-- 30 s effect counting down), or a Thorium Grenade's explosives cooldown.
+local POTION = { 6615, 18, 30, true }
+local GRENADE = { 19769, 41, 60 }
 
 -- still: the times stand (/efkc still); otherwise they run down and start
 -- over. class nil: none.
@@ -306,14 +401,15 @@ local function ShowSampleCooldowns(sample, class, index, still)
     local list = {}
     if specs then
         local now = GetTime()
-        local function Add(spec)
+        local function Add(spec) -- { spell ID, seconds left, seconds (from SPELLS if nil), active }
             local name, _, icon = GetSpellInfo(spec[1])
-            local seconds = SPELLS[spec[1]][1]
+            local seconds = spec[3] or SPELLS[spec[1]][1]
             list[#list + 1] = { name = name, icon = icon, duration = seconds, expiration = now + spec[2],
-                loop = not still or nil, frozen = still and spec[2] or nil }
+                loop = not still or nil, frozen = still and spec[2] or nil, active = spec[4] }
         end
         for _, spec in ipairs(specs) do Add(spec) end
-        if index % 3 == 0 then Add(TRINKET) end
+        local third = index % 3
+        Add(third == 0 and TRINKET or third == 1 and POTION or GRENADE)
     end
     sample.sampleCooldowns = list
     Show(sample, list)
