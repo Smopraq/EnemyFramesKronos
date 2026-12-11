@@ -487,6 +487,29 @@ local function Is(key, ...)
 end
 local function Both(a, b) return function() return a() and b() end end
 
+-- The Battleground page: only while the battleground frames are the ones
+-- being set up (in a battleground, or config mode's Battleground state).
+local function BG() return ns.bgProfile end
+local BG_TIP = " Pick Battleground on the config bar (/efk config) to set it up."
+
+-- Class color on: Bar and Name and bar color the bars by class (Bar color:
+-- Class colors); Name leaves the bars hostile red.
+local function ApplyClassColor()
+    local onBar = ns.db.bgClassColor ~= "NAME"
+    if onBar then
+        ns.db.barColor = "CLASS"
+    elseif ns.db.barColor == "CLASS" then
+        ns.db.barColor = "REACTION"
+    end
+    ApplyListed()
+end
+
+-- Preview size: the made-up team in config mode.
+local function ApplyPreview()
+    if ns.testing and ns.SetConfigState then ns.SetConfigState("BG", ns.db.bgPreview) end
+    ApplyAll()
+end
+
 -- Each page: a name and two columns of { kind, spec }. A swatch with "at"
 -- shares its place with the swatches other choices show (only one set shows).
 local PAGES = {
@@ -607,7 +630,7 @@ local PAGES = {
             { "LOOSE", "Enemies not attacking me" }, { "AUTO", "By my role" } },
             tip = "Mark the enemies on you, or the loose ones for a tank to pick up. By my role: loose ones while you're in a tank stance or form." } },
         { "swatch", { key = "highlightColor", label = "Highlight color", tip = "The aggro highlight's color." } },
-        { "slider", { key = "aggroSize", label = "Thickness", min = 1, max = 10, step = 1,
+        { "slider", { key = "aggroSize", label = "Thickness", min = 1, max = 3, step = 1,
             when = Is("aggroStyle", "BORDER", "CORNERS", "STRIPE"),
             tip = "How thick the border, corner marks and side stripe are." } },
     }, {
@@ -619,6 +642,31 @@ local PAGES = {
             tip = "An enemy's bar pulses red while its health is under the Low health value." } },
         { "slider", { key = "lowHealth", label = "Low health", min = 0.05, max = 0.5, step = 0.05, format = Percent,
             when = On("lowHealthGlow"), tip = "Under how much health a bar pulses. Blizzard counts 20% as low." } },
+    } },
+    { "Battleground", {
+        { "header", "Battleground frames" },
+        { "dropdown", { key = "bgArrange", label = "Arrangement", when = BG, apply = ApplyListed,
+            choices = { { "GRID", "Raid grid (groups of 5)" }, { "COLUMNS", "Columns (Bars per column)" }, { "ONE", "One list" } },
+            tip = "How the enemy team is laid out: columns of 5 like raid groups, columns as long as Bars per column (Layout), or one long list." .. BG_TIP } },
+        { "dropdown", { key = "bgSort", label = "Sort by", when = BG, apply = ApplyListed,
+            choices = { { "CLASS", "Class" }, { "NAME", "Name" }, { "HEALTH", "Lowest health first" }, { "JOIN", "Order they joined" } },
+            tip = "The order of the enemy players. With Lowest health first, players out of sight go last." .. BG_TIP } },
+        { "dropdown", { key = "bgOutOfSight", label = "Out-of-sight players", when = BG, apply = ApplyListed,
+            choices = { { "DIM", "Dimmed" }, { "HIDE", "Hidden" } },
+            tip = "Enemy players without a nameplate near you: a dimmed bar that keeps their place, or no bar." .. BG_TIP } },
+        { "dropdown", { key = "bgClassColor", label = "Class color on", when = BG, apply = ApplyClassColor,
+            choices = { { "NAME", "Name" }, { "BAR", "Bar" }, { "BOTH", "Name and bar" } },
+            tip = "Where the enemy player's class color shows." .. BG_TIP } },
+    }, {
+        { "header", "Bars" },
+        { "slider", { key = "barHeight", label = "Bar height", min = 14, max = 40, step = 1, when = BG,
+            tip = "The height of each battleground bar." .. BG_TIP } },
+        { "check", { key = "showCasts", label = "Cast bars", when = BG, tip = "Enemy players' casts on their bars." .. BG_TIP } },
+        { "check", { key = "showDebuffs", label = "Debuffs", when = BG, tip = "Debuff icons beside the bars." .. BG_TIP } },
+        { "header", "Preview" },
+        { "dropdown", { key = "bgPreview", label = "Preview team", when = BG, apply = ApplyPreview,
+            choices = { { 10, "Warsong Gulch (10)" }, { 15, "Arathi Basin (15)" }, { 40, "Alterac Valley (40)" } },
+            tip = "How many made-up enemy players config mode shows." .. BG_TIP } },
     } },
     { "Enemy info", {
         { "header", "On the bar" },
@@ -730,6 +778,7 @@ local function BuildWindow()
     local sub = Text(drag, "GameFontHighlight", LOOK.muted, 10)
     sub:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
     sub:SetText("Kronos")
+    window.sub = sub
 
     -- A child of the title's drag area, so it's above it and gets the click
     -- (as siblings at the same frame level the drag area could take it).
@@ -760,7 +809,7 @@ local function BuildWindow()
     help:SetHeight(FOOTER - 16)
     help:SetJustifyV("MIDDLE")
     help:SetWordWrap(true)
-    local IDLE_HELP = "Point at a setting to see what it does. Changes show at once; Test shows sample frames."
+    local IDLE_HELP = "Point at a setting to see what it does. Changes show at once; Config mode shows sample frames."
     help:SetText(IDLE_HELP)
     Help = function(tip)
         help:SetText(tip or IDLE_HELP)
@@ -861,27 +910,163 @@ local function BuildWindow()
     end)
     reset:SetPoint("BOTTOMLEFT", 14, 12)
 
-    local test = Button("Test", function()
+    local test = Button("Config mode", function()
         if ns.ToggleTest then ns.ToggleTest() end
     end)
     test:SetPoint("BOTTOM", reset, "TOP", 0, 6)
-    ns.OnTestToggled = function() test:SetLabel(ns.testing and "Stop test" or "Test") end -- (Test.lua calls it)
-    ns.OnTestToggled()
+    window.test = test
 
     window:SetScript("OnShow", function()
         RefreshAll()
-        ns.OnTestToggled()
+        ns.RefreshSettings()
     end)
     window:SetScript("OnHide", function()
         CloseMenu()
         Help(nil)
+        ns.RefreshSettings() -- (the config bar's Settings button)
     end)
     Select(1)
 end
 
+---------------------------------------------------------------------------
+-- The config bar: config mode's World / Battleground states
+---------------------------------------------------------------------------
+
+local bar
+
+-- A flat button in the bar: dark field in a thin dark edge; the chosen one
+-- lit in the accent color with a soft accent line under it.
+local function BarButton(text, onClick)
+    local button = CreateFrame("Button", nil, bar)
+    button:SetHeight(22)
+    local fill = Framed(button, LOOK.field)
+    local label = Text(button, "GameFontHighlight", LOOK.text, 12)
+    label:SetPoint("CENTER")
+    label:SetJustifyH("CENTER")
+    label:SetText(text)
+    button:SetWidth(math.floor(label:GetStringWidth() + 24))
+    local line = Fill(button, LOOK.accent, "ARTWORK")
+    line:SetHeight(2)
+    line:SetPoint("BOTTOMLEFT", PX, PX)
+    line:SetPoint("BOTTOMRIGHT", -PX, PX)
+    local lineFrame = CreateFrame("Frame", nil, button)
+    lineFrame:SetAllPoints(line)
+    local glow = NewGlow(button, lineFrame, LOOK.accent[1], LOOK.accent[2], LOOK.accent[3], 0.35, 5, true)
+    local function Show(hover)
+        local on = button.on
+        line:SetShown(on)
+        glow:SetShown(on)
+        Color(fill, (on or hover) and LOOK.fieldHover or LOOK.field)
+        Color(label, on and LOOK.accent or hover and LOOK.bright or LOOK.text)
+    end
+    function button:SetOn(on)
+        self.on = on
+        Show(false)
+    end
+    button:SetScript("OnEnter", function() Show(true) end)
+    button:SetScript("OnLeave", function() Show(false) end)
+    button:SetScript("OnClick", function()
+        Click("IG_MAINMENU_OPTION_CHECKBOX_ON")
+        onClick()
+    end)
+    button:SetOn(false)
+    return button
+end
+
+local function BuildBar()
+    bar = CreateFrame("Frame", "EnemyFramesKronosConfigBar", UIParent)
+    bar:SetFrameStrata("DIALOG")
+    bar:SetHeight(38)
+    bar:SetPoint("TOP", 0, -48)
+    bar:SetClampedToScreen(true)
+    bar:EnableMouse(true)
+    bar:Hide()
+    Framed(bar, LOOK.panel)
+    local shadow = NewGlow(bar, bar, 0, 0, 0, 0.6, 16, true)
+    shadow:SetFrameLevel(math.max(0, bar:GetFrameLevel() - 1))
+
+    local title = Text(bar, "GameFontNormal", LOOK.accent, 13)
+    title:SetPoint("LEFT", 14, 0)
+    title:SetText("Config mode")
+    local function State(state) return function() if ns.SetConfigState then ns.SetConfigState(state) end end end
+    bar.world = BarButton("World", State("WORLD"))
+    bar.bg = BarButton("Battleground", State("BG"))
+    bar.sizes = {}
+    for i, size in ipairs(ns.BG_SIZES or { 10, 15, 40 }) do
+        local names = { [10] = "WSG 10", [15] = "AB 15", [40] = "AV 40" }
+        local button = BarButton(names[size] or tostring(size), function()
+            ns.db.bgPreview = size
+            if ns.SetConfigState then ns.SetConfigState("BG", size) end
+        end)
+        button.size = size
+        bar.sizes[i] = button
+    end
+    bar.settings = BarButton("Settings", function()
+        if not window then BuildWindow() end
+        window:SetShown(not window:IsShown())
+    end)
+    bar.done = BarButton("Done", function() if ns.EndTest then ns.EndTest() end end)
+    local hint = Text(bar, "GameFontHighlight", LOOK.muted, 11)
+    hint:SetText("Drag the title to move the frames")
+    bar.hint = hint
+    bar.title = title
+end
+
+-- Places the bar's buttons for the state (the team sizes only for Battleground).
+local function LayoutBar()
+    local state, size = "WORLD", 10
+    if ns.ConfigState then state, size = ns.ConfigState() end
+    local x = 14 + math.floor(bar.title:GetStringWidth()) + 16
+    local function Put(button, gap)
+        button:ClearAllPoints()
+        button:SetPoint("LEFT", x, 0)
+        button:Show()
+        x = x + button:GetWidth() + (gap or 4)
+    end
+    bar.world:SetOn(state == "WORLD")
+    bar.bg:SetOn(state == "BG")
+    Put(bar.world)
+    Put(bar.bg, 14)
+    for _, button in ipairs(bar.sizes) do
+        if state == "BG" then
+            button:SetOn(button.size == size)
+            Put(button)
+        else
+            button:Hide()
+        end
+    end
+    if state == "BG" then x = x + 10 end
+    bar.hint:ClearAllPoints()
+    bar.hint:SetPoint("LEFT", x, 0)
+    x = x + math.floor(bar.hint:GetStringWidth()) + 16
+    bar.settings:SetOn(window and window:IsShown() or false)
+    Put(bar.settings)
+    Put(bar.done, 0)
+    bar:SetWidth(x + 14)
+end
+
+-- After a profile switch or config mode's start, state change or end: the
+-- window shows the frames it sets up; the bar follows config mode.
+function ns.RefreshSettings()
+    if window then
+        RefreshAll()
+        window.sub:SetText(ns.bgProfile and "Battleground frames" or "World frames")
+        window.test:SetLabel(ns.testing and "Done" or "Config mode")
+    end
+    if ns.testing then
+        if not bar then BuildBar() end
+        LayoutBar()
+        bar:Show()
+    elseif bar then
+        bar:Hide()
+    end
+end
+ns.OnTestToggled = ns.RefreshSettings -- (Test.lua calls it)
+
 local function ToggleSettings()
     if not window then BuildWindow() end
     window:SetShown(not window:IsShown())
+    if bar and bar:IsShown() then LayoutBar() end
 end
 
 -- The entry under Interface > AddOns: a button that opens the window.

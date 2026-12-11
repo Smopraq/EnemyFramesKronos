@@ -312,6 +312,7 @@ local function StartTest(frozen)
     state = ns.InBG and ns.InBG() and "BG" or "WORLD"
     ns.testing, ns.configuring = true, true
     if ns.UseProfile then ns.UseProfile(state == "BG") end
+    if state == "BG" then bgSize = ns.db.bgPreview or bgSize end
     Restart()
     if ticker then ticker:Cancel() end
     ticker = C_Timer.NewTicker(MOVE_SECONDS, function()
@@ -323,8 +324,9 @@ end
 -- World or Battleground (state "WORLD" / "BG"), and the made-up team's size.
 local function SetConfigState(newState, size)
     if not ns.testing then return end
-    state, bgSize = newState, size or bgSize
+    state = newState
     if ns.UseProfile then ns.UseProfile(state == "BG") end
+    bgSize = size or (state == "BG" and ns.db.bgPreview) or bgSize
     Restart()
     if ns.OnTestToggled then ns.OnTestToggled() end
 end

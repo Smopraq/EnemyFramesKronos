@@ -102,7 +102,7 @@ local TEXT_SIZE = 10 -- GameFontHighlightSmall's
 
 local defaults = {
     giantPlates = false, showIdle = false, groupCombatOnly = false, instancesOnly = false, showDebuffs = true,
-    showDispellable = true, aggroStyle = "SOFT", aggroOn = "YOU", aggroSize = 3,
+    showDispellable = true, aggroStyle = "SOFT", aggroOn = "YOU", aggroSize = 2,
     markerPosition = "NAME", markerSize = 14, showCC = true, ccBreakableOnly = true, debuffsFrom = "MINE",
     showCasts = true, castPosition = "TOP", castHeight = 12, castText = true, castIcon = true, castFlash = true,
     castOnlyInterruptible = false, castersFirst = false, castersOwnList = false, castersPlace = "NEXT",
@@ -111,7 +111,7 @@ local defaults = {
     showHover = true, showClassification = true, hideMinor = false, style = "BARS", warnOffscreen = true,
     joinSound = false, joinSoundKit = "RAID_WARNING",
     frameScale = 1, rows = 10, maxBars = 10, barWidth = 150,
-    bgArrange = "GRID", bgSort = "CLASS", bgOutOfSight = "DIM", bgClassColor = "NAME", -- (battleground frames)
+    bgArrange = "GRID", bgSort = "CLASS", bgOutOfSight = "DIM", bgClassColor = "NAME", bgPreview = 10, -- (battleground frames)
     barHeight = 24,
     showTimer = true, timerSize = 1, showSwipe = true,
     barTexture = "RAID", barColor = "REACTION", backgroundAlpha = 1, font = "FRIZ", textSize = TEXT_SIZE,

@@ -393,7 +393,7 @@ end
 -- flashes while it can be interrupted.
 local function NewCastBar(slot)
     local frame = NewFrame("Frame", slot.cell)
-    frame:SetFrameLevel(slot.health:GetFrameLevel() + 5) -- over the name and the aggro mark
+    frame:SetFrameLevel(slot.health:GetFrameLevel() + 10) -- over the text (+ 8) and the aggro mark
     frame:Hide()
     -- flash's alpha shows the glow; the glow's own alpha flashes.
     local flash = NewFrame("Frame", frame)
@@ -570,14 +570,21 @@ local function NewCell()
     top:SetFrameLevel(health:GetFrameLevel() + 2)
     top:SetIgnoreParentAlpha(true) -- (a faded, idle enemy's bar fades, its text stays readable)
 
-    local name = top:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    -- The text and icons: over every highlight (aggro mark, glows), so no
+    -- style can cover the name, level line or health (L: Border at 8 px
+    -- flooded the bar). Under the cast bar, which covers the bar.
+    local text = NewFrame("Frame", top)
+    text:SetAllPoints(cell)
+    text:SetFrameLevel(health:GetFrameLevel() + 8)
+
+    local name = text:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     name:SetJustifyH("LEFT")
     name:SetWordWrap(false)
 
     local aggro, aggroParts = NewAggro(cell, top, name)
     aggro:SetFrameLevel(top:GetFrameLevel() + 2) -- over the threat warning's mark (NewWarning)
 
-    local marker = top:CreateTexture(nil, "OVERLAY")
+    local marker = text:CreateTexture(nil, "OVERLAY")
     marker:SetTexture(MARKER_TEXTURE)
     marker:Hide()
 
@@ -611,29 +618,29 @@ local function NewCell()
     local lowHealthMask = lowHealth:CreateMaskTexture()
     lowHealthMask:SetAllPoints()
 
-    local classification = top:CreateTexture(nil, "OVERLAY")
+    local classification = text:CreateTexture(nil, "OVERLAY")
     classification:Hide()
 
-    local targetName = top:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local targetName = text:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     targetName:SetJustifyH("RIGHT")
     targetName:SetWordWrap(false)
     targetName:Hide()
 
     -- When the enemy is attacking you: Blizzard's own combat swords (the
     -- player frame's attack icon) where its target's name would be.
-    local targetYou = top:CreateTexture(nil, "OVERLAY")
+    local targetYou = text:CreateTexture(nil, "OVERLAY")
     targetYou:SetTexture("Interface\\CharacterFrame\\UI-StateIcon")
     targetYou:SetTexCoord(0.5, 1, 0, 0.484375)
     targetYou:Hide()
 
     -- The second line (PlaceName): level, type and class; health.
-    local info = top:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local info = text:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     info:SetJustifyH("LEFT")
     info:SetWordWrap(false)
-    local hp = top:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local hp = text:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     hp:SetJustifyH("RIGHT")
 
-    local healthText = top:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    local healthText = text:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     healthText:SetJustifyH("RIGHT")
     healthText:Hide()
 
@@ -652,7 +659,7 @@ local function NewCell()
     local power = NewFrame("StatusBar", tot)
     -- Health text on the health bar, like Blizzard's party frames': in the
     -- middle, or for Both one at each end.
-    local totTexts = NewFrame("Frame", top)
+    local totTexts = NewFrame("Frame", text)
     totTexts:SetAllPoints(cell)
     local totText = {}
     for _, point in ipairs({ "CENTER", "LEFT", "RIGHT" }) do
@@ -663,7 +670,7 @@ local function NewCell()
     end
 
     -- The level, before the name, in Blizzard's difficulty color.
-    local levelFrame = NewFrame("Frame", top)
+    local levelFrame = NewFrame("Frame", text)
     levelFrame:SetAllPoints(cell)
     local level = levelFrame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     level:SetJustifyH("RIGHT")
@@ -864,9 +871,11 @@ local function StyleParts(parts, glows, r, g, b)
         parts.soft:SetShown(bars and style == "SOFT")
         parts.soft:SetGlowColor(r, g, b, 0.9)
     end
-    parts.stripe:SetShown(bars and style == "STRIPE")
+    -- Soft glow: a 3 px stripe down the left edge too, so an enemy on you
+    -- stands out at a glance in a long list.
+    parts.stripe:SetShown(bars and (style == "STRIPE" or (style == "SOFT" and parts.soft ~= nil)))
     parts.stripe:SetColorTexture(r, g, b)
-    parts.stripe:SetWidth(size * 2)
+    parts.stripe:SetWidth(style == "SOFT" and 3 or size * 2)
     parts.name:SetShown(style == "NAME")
     parts.name:SetTextColor(r, g, b)
     for _, glow in ipairs(glows) do

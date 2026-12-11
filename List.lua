@@ -142,7 +142,7 @@ end
 local function Rows()
     if ns.bgProfile then
         local arrange = ns.db.bgArrange
-        if arrange == "GRID" then return math.max(1, math.ceil((ns.shownCount or 1) / 5)) end
+        if arrange == "GRID" then return 5 end -- (columns of 5, like raid groups)
         if arrange == "ONE" then return 40 end
     end
     return ns.db.rows

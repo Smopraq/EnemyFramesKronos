@@ -253,7 +253,7 @@ end
 
 local function NewCrowdControlBar(slot)
     local frame = CreateFrame("Frame", nil, slot.cell)
-    frame:SetFrameLevel(slot.health:GetFrameLevel() + 7) -- over the cast bar (+ 5)
+    frame:SetFrameLevel(slot.health:GetFrameLevel() + 12) -- over the cast bar (+ 10)
     frame:SetPoint("TOPLEFT", slot.cell, "TOPLEFT", 1, -1)
     frame:SetPoint("BOTTOMRIGHT", slot.cell, "BOTTOMRIGHT", -1, 1)
     frame:Hide()
@@ -489,7 +489,7 @@ local function Parts(slot)
     if parts then return parts end
     local holder = CreateFrame("Frame", nil, slot.cell)
     holder:SetAllPoints(slot.cell)
-    holder:SetFrameLevel(slot.health:GetFrameLevel() + 9) -- above the bar, the name and the glows (+ 4..7)
+    holder:SetFrameLevel(slot.health:GetFrameLevel() + 14) -- above the bar, the glows (+ 4..7), the text (+ 8) and the cast bar (+ 10)
     parts = { holder = holder, icons = {}, ccBar = NewCrowdControlBar(slot) }
     for i = 1, ns.MAX_DEBUFFS + MAX_DISPEL do
         parts.icons[i] = NewIcon(holder)

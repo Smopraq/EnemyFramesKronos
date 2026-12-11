@@ -83,7 +83,7 @@ events:RegisterUnitEvent("UNIT_AURA", "player") -- (a tank stance's buff)
 -- position (EnemyFramesKronosDB.bg), used inside a battleground and in
 -- config mode's Battleground state. Made the first time from the world's
 -- settings, so it starts out looking the same.
-local BG_START = { barColor = "CLASS" } -- (class colors suit a list of players)
+local BG_START = { barColor = "CLASS", bgClassColor = "BOTH" } -- (class colors suit a list of players)
 local function BGProfile()
     local saved = EnemyFramesKronosDB
     local bg = saved.bg
@@ -99,6 +99,7 @@ local function BGProfile()
     for key, value in pairs(defaults) do
         if bg[key] == nil then bg[key] = value end
     end
+    if bg.aggroSize > 3 then bg.aggroSize = 3 end -- (Thickness is 1 to 3 px now)
     return bg
 end
 
@@ -111,7 +112,7 @@ local function UseProfile(bg)
     PlaceGrid(db.position or ns.DEFAULT_POSITION)
     if db.castersPosition then PlaceGrid(db.castersPosition, casterList.spot) end
     UpdateScale()
-    UpdateSize()
+    if ns.ApplyAllSettings then ns.ApplyAllSettings() else UpdateSize() end -- (also the aggro marks' color)
     ns.Refresh()
     if ns.RefreshSettings then ns.RefreshSettings() end
 end
@@ -159,6 +160,9 @@ local function OnEvent(_, event, unit)
         -- Not in this port (see the top of this file).
         saved.style, saved.giantPlates, saved.threatWarning = "BARS", false, false
         saved.clickTarget = nil -- (an on/off switch that was removed)
+        -- The aggro border became a thin line: Thickness runs 1 to 3 px (a
+        -- thick one flooded the bar and hid the text).
+        if type(saved.aggroSize) ~= "number" or saved.aggroSize > 3 then saved.aggroSize = 3 end
         db = saved
         ns.db = db
         if saved.position then PlaceGrid(saved.position) end

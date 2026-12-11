@@ -1,4 +1,4 @@
-# EnemyFramesKronos handoff (2026-11-23)
+# EnemyFramesKronos handoff (updated 2026-12-11)
 
 Port of Enemy Frames 1.4.0 (retail 12.x) to the 1.14.2 Classic Era client
 (build 42597) on Kronos (1.12.1 server, build 5875) through jimsproxy
@@ -7,6 +7,39 @@ Addon folder: F:\WOW1142-2\World of Warcraft\_classic_era_\Interface\AddOns\Enem
 (git repo, branch main). Original, untouched: ..\EnemyFrames (keep disabled).
 Plan doc (older): https://claude.ai/artifact/BXR5wRBPBdTBMrWSq3MNhi
 Latest code tag: rollback/2026-11-23-13 (commit 4b676e3); handoff tags -14/-15/-16. Full history in git log.
+
+## Current state (2026-12-11, thread "Build config mode and aggro fix")
+Latest code: see `git tag` (rollback/2026-12-11-8 = config mode + aggro fix).
+rollback/2026-12-11-6 = last state before config mode.
+- BG roster (Roster.lua), GroupTarget.lua, Max bars, fades: built earlier,
+  see git log. BG features untested in a BG (L avoids PvP).
+- Config mode replaces test mode: `/efk config` (also `/efk test`), or the
+  settings window's "Config mode" button. A config bar at the top of the
+  screen: World / Battleground, preview team WSG 10 / AB 15 / AV 40,
+  Settings, Done. Dragging the list title works in config mode even when
+  Lock position is on. A fight or loading screen ends config mode.
+- Two setting profiles: EnemyFramesKronosDB (world) and
+  EnemyFramesKronosDB.bg (battlegrounds; copied from the world's the first
+  time, with bar color Class and Class color on Name and bar). ns.db is the
+  active one; ns.UseProfile(bg) switches (EnemyFrames.lua). Roster.lua
+  switches on entering/leaving a BG; config mode's state switches too. Every
+  settings tab edits the active profile; the window's subtitle says which.
+- Battleground tab (Settings.lua, usable only in the BG profile):
+  Arrangement (bgArrange GRID = columns of 5 / COLUMNS = Bars per column /
+  ONE = one list; List.lua Rows()), Sort by (bgSort CLASS/NAME/HEALTH/JOIN),
+  Out-of-sight players (bgOutOfSight DIM/HIDE), Class color on
+  (bgClassColor NAME/BAR/BOTH; BAR and BOTH set barColor CLASS), Bar
+  height, Cast bars, Debuffs, Preview team (bgPreview 10/15/40).
+- Aggro fix (Frames.lua NewCell): all bar text and icons moved to a `text`
+  frame at health level + 8, above the aggro mark (+4) and glows (+5..7);
+  cast bar +10, crowd-control bar +12, aura holder +14. Border Thickness
+  is 1-3 px (default 2; saved values above 3 are clamped). Soft glow also
+  shows a 3 px left-edge stripe in the highlight color.
+- Not done yet (agreed earlier, need L's go): layout presets including
+  "Cast behind"; cast-tracked enemy cooldowns; List.lua's per-frame
+  OnUpdate scripts (rule break, fix later).
+
+## Older notes (2026-11-23)
 
 ## Next step (agreed with L)
 Build a **BG roster** for battlegrounds: every enemy player from the
