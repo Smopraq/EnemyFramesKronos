@@ -136,8 +136,20 @@ end
 -- from), so a spot doesn't move when the count changes: the bar's top point,
 -- the frame point it hangs from, and the offsets. The click buttons use it
 -- too (Targeting.lua).
+-- Bars per column. Battleground frames: Raid grid (5 columns, like raid
+-- frames), One list, or Columns (the Bars per column setting). ns.shownCount
+-- is the listed count (Layout sets it before placing anything).
+local function Rows()
+    if ns.bgProfile then
+        local arrange = ns.db.bgArrange
+        if arrange == "GRID" then return math.max(1, math.ceil((ns.shownCount or 1) / 5)) end
+        if arrange == "ONE" then return 40 end
+    end
+    return ns.db.rows
+end
+
 local function Spot(index, width, height)
-    local rows, up, leftward = ns.db.rows, ns.db.rowGrowth == "UP", ns.db.columnGrowth == "LEFT"
+    local rows, up, leftward = Rows(), ns.db.rowGrowth == "UP", ns.db.columnGrowth == "LEFT"
     local titleRoom = TitleShown() and TITLE or 0
     local column, row = math.floor((index - 1) / rows), (index - 1) % rows
     local side = leftward and "RIGHT" or "LEFT"
@@ -148,7 +160,7 @@ end
 
 -- count: the list's length with empty spots (false) in it; #list without.
 local function PlaceList(list, frame, label, name, width, height, left, count)
-    local rows = ns.db.rows
+    local rows = Rows()
     count = count or #list
     local columns, rowsShown = math.ceil(count / rows), math.min(count, rows)
     local titleRoom = TitleShown() and TITLE or 0
@@ -198,6 +210,7 @@ local function Layout()
         end
         shown = capped
     end
+    ns.shownCount = #shown
     local main, casters, count = shown, {}, nil
     local clicking = ns.clicking and not ns.testing
     if clicking then main, count = ns.ArrangeForClicks(shown) end -- (in combat bars go to their name's spot)

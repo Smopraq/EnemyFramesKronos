@@ -50,17 +50,9 @@ local function Release(name)
     spare[#spare + 1] = row
 end
 
-local function Row(name)
-    local row = rows[name]
-    if row then return row end
-    row = table.remove(spare)
-    if not row then
-        row = NewCell()
-        row.cell:EnableMouse(false)
-        ApplyStyle(row)
-        PlaceName(row)
-    end
-    local class = isEnemy[name]
+-- A stand-in's look: name in class color, gray bar, dimmed (not visible
+-- now). Config mode's battleground samples use it too (Test.lua).
+local function StyleStandIn(row, name, class)
     local color = class and RAID_CLASS_COLORS[class]
     row.rosterName = name
     row.nameColor = color and { color.r, color.g, color.b } or nil
@@ -75,6 +67,19 @@ local function Row(name)
     row.health:SetAlpha(ns.FADED or 0.4)
     row.cell:SetAlpha(0.6) -- not visible now
     row.top:SetAlpha(0.75) -- (the text ignores the cell's alpha)
+end
+
+local function Row(name)
+    local row = rows[name]
+    if row then return row end
+    row = table.remove(spare)
+    if not row then
+        row = NewCell()
+        row.cell:EnableMouse(false)
+        ApplyStyle(row)
+        PlaceName(row)
+    end
+    StyleStandIn(row, name, isEnemy[name])
     rows[name] = row
     return row
 end
@@ -97,8 +102,33 @@ local function RosterActive()
     return inBG and #enemies > 0
 end
 
+-- Battleground frames' order (Sort by): class, name, health (stand-ins,
+-- not visible, after the visible ones) or the order they joined. entries:
+-- { slot, name, class, health, joined }; config mode's samples use it too.
+local function SortRoster(entries)
+    local by = ns.db.bgSort
+    if by == "JOIN" then return entries end
+    table.sort(entries, function(a, b)
+        if by == "CLASS" and a.class ~= b.class then return (a.class or "~") < (b.class or "~") end
+        if by == "HEALTH" and a.health ~= b.health then return a.health < b.health end
+        if by ~= "JOIN" and a.name ~= b.name then return a.name < b.name end
+        return a.joined < b.joined
+    end)
+    return entries
+end
+
+-- A live player's name in class color (Class color on: Name or Both).
+local function ColorName(slot, class)
+    local color = class and ns.db.bgClassColor ~= "BAR" and RAID_CLASS_COLORS[class]
+    slot.nameColor = color and { color.r, color.g, color.b } or nil
+    slot.bgColored = color and true or nil
+    slot.dimmed = nil
+    slot.name:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
+end
+
 -- The listed bars in roster order: an enemy's live bar where it has one,
--- else its stand-in; listed bars that aren't on the roster go after them.
+-- else its stand-in (Out-of-sight players: Hidden leaves those out); listed
+-- bars that aren't on the roster go after them.
 local function RosterList(listed)
     if not RosterActive() or not ns.Active() then return listed end
     local live = {}
@@ -106,16 +136,26 @@ local function RosterList(listed)
         local name = Plain(UnitName(slot.unit))
         if name and isEnemy[name] ~= nil then live[name] = slot end
     end
-    local out = {}
-    for _, name in ipairs(enemies) do
-        local slot = live[name]
+    local hide = ns.db.bgOutOfSight == "HIDE"
+    local entries = {}
+    for i, name in ipairs(enemies) do
+        local slot, health = live[name], 2
         if slot then
+            if rows[name] then Park(rows[name].cell) end
+            ColorName(slot, isEnemy[name])
+            local max = UnitHealthMax(slot.unit)
+            health = max and max > 0 and UnitHealth(slot.unit) / max or 1
+        elseif hide then
             if rows[name] then Park(rows[name].cell) end
         else
             slot = Row(name)
         end
-        out[#out + 1] = slot
+        if slot then
+            entries[#entries + 1] = { slot = slot, name = name, class = isEnemy[name] or nil, health = health, joined = i }
+        end
     end
+    local out = {}
+    for _, entry in ipairs(SortRoster(entries)) do out[#out + 1] = entry.slot end
     for _, slot in ipairs(listed) do
         local name = Plain(UnitName(slot.unit))
         if not (name and live[name] == slot) then out[#out + 1] = slot end
@@ -265,9 +305,18 @@ local function Leave()
     if ticker then ticker:Cancel() ticker = nil end
     local had = #enemies > 0
     for _, name in ipairs(enemies) do Release(name) end
+    if ns.ForEachListed then -- (live bars colored by class: white again)
+        ns.ForEachListed(function(slot)
+            if slot.bgColored then
+                slot.nameColor, slot.bgColored, slot.dimmed = nil, nil, nil
+                slot.name:SetTextColor(1, 1, 1)
+            end
+        end)
+    end
     wipe(enemies) wipe(isEnemy) wipe(seenOnce) wipe(friends) wipe(friendly)
     friendCount = 0
     if had then Refresh() end
+    if ns.UseProfile and not ns.configuring then ns.UseProfile(false) end -- (the world's frames again)
 end
 
 local function CheckZone()
@@ -283,6 +332,7 @@ local function CheckZone()
     events:RegisterEvent("PLAYER_TARGET_CHANGED")
     events:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
     ReadFriends()
+    if ns.UseProfile and not ns.configuring then ns.UseProfile(true) end -- (the battleground's frames)
     ticker = C_Timer.NewTicker(REQUEST_EVERY, Request)
     Request()
 end
@@ -306,4 +356,5 @@ end)
 ns.InRoster, ns.RosterActive, ns.RosterList, ns.ParkRoster, ns.StyleRoster =
     InRoster, RosterActive, RosterList, ParkRoster, StyleRoster
 ns.RosterRows = rows
-ns.InBG = function() return inBG end -- (GroupTarget.lua reads it)
+ns.InBG = function() return inBG end
+ns.StyleStandIn, ns.SortRoster = StyleStandIn, SortRoster -- (GroupTarget.lua reads it)

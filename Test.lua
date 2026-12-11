@@ -1,5 +1,7 @@
--- Test mode: sample frames of the addon's own, not enemies, in the current
--- look, so you can judge it (and drag the list) without pulling mobs. They
+-- Config mode (was test mode): sample frames of the addon's own, not
+-- enemies, in the current look, so you can set it up (and drag the list)
+-- without pulling mobs. Two states: World, and Battleground (a made-up enemy
+-- team, with the battleground frames' own position and settings). They
 -- lose and gain health, switch targets, and two of them cast over and over.
 -- /efk test turns them on and off (/efk test still: nothing moves or casts;
 -- /efk alone opens the settings window, Settings.lua);
@@ -82,13 +84,54 @@ local MOVE_SECONDS, SWITCH_EVERY = 2, 3
 -- They add up to nothing, so each one's health goes round near where it started.
 local HEALTH_STEPS = { -0.06, -0.04, 0.05, -0.08, 0.03, -0.05, 0.1, 0.05 }
 
+-- Config mode's Battleground state: a made-up enemy team. Every third player
+-- is "in sight" (a live bar, some casting); the rest are dimmed stand-ins,
+-- as the roster shows players whose nameplate isn't up (Roster.lua).
+local BG_NAMES = {
+    "Grommash", "Zulkara", "Thrallion", "Vexmora", "Draknor", "Selyra", "Murgash", "Kaelith", "Bonecrush", "Nyxara",
+    "Tarvok", "Rhuzak", "Lyssandra", "Gorvak", "Shadowmend", "Ketra", "Brakkus", "Ilvanna", "Snagtooth", "Morwen",
+    "Durgan", "Zethra", "Krull", "Asheya", "Volgrim", "Tessaly", "Ruknar", "Ophira", "Grimtusk", "Faelis",
+    "Hrogar", "Senna", "Barthok", "Ylvara", "Skarn", "Mirelle", "Jorruk", "Qelith", "Torvash", "Elunara",
+}
+local BG_CASTS = {
+    MAGE = { name = "Frostbolt", icon = I .. "Spell_Frost_FrostBolt02", seconds = 3 },
+    PRIEST = { name = "Greater Heal", icon = I .. "Spell_Holy_GreaterHeal", seconds = 3 },
+    WARLOCK = { name = "Shadow Bolt", icon = I .. "Spell_Shadow_ShadowBolt", seconds = 3 },
+    DRUID = { name = "Healing Touch", icon = I .. "Spell_Nature_HealingTouch", seconds = 3.5 },
+    SHAMAN = { name = "Healing Wave", icon = I .. "Spell_Nature_MagicImmunity", seconds = 3 },
+    PALADIN = { name = "Holy Light", icon = I .. "Spell_Holy_HolyBolt", seconds = 2.5 },
+}
+local BG_SIZES = { 10, 15, 40 }
+
+local function BGSamples(size)
+    local hybrid = UnitFactionGroup("player") == "Horde" and "PALADIN" or "SHAMAN" -- (the other side's)
+    local classes = { "WARRIOR", "MAGE", "PRIEST", "ROGUE", "DRUID", "HUNTER", "WARLOCK", hybrid }
+    local list = {}
+    for i = 1, size do
+        local class = classes[(i * 5) % #classes + 1]
+        local inSight = i % 3 == 1
+        local cast = inSight and i % 2 == 1 and BG_CASTS[class] or nil
+        -- (the sample format above; 16: a player, 17: a stand-in, 18: its auras)
+        list[i] = { BG_NAMES[i], 0.25 + (i * 37 % 70) / 100, false, i == 4, false, nil, cast, nil, nil, nil,
+            3600 + i * 40, 60, nil, class, false, true, not inSight, inSight and SAMPLE_AURAS[i % #SAMPLE_AURAS + 1] }
+    end
+    return list
+end
+
 local live = {} -- live[i]: the i-th sample's health and target (StartTest)
-local still = false -- /efk test still: nothing moves or casts, to look at the bars
+local still = false -- still: nothing moves or casts, to look at the bars
+local state, bgSize = "WORLD", 10 -- config mode's state, and the made-up team's size
+local enemies = SAMPLE_ENEMIES -- the samples shown now (World or Battleground)
+local worldCells, bgCells = {}, {} -- cells[i]: the i-th sample's frame
+
+local function Cells() return state == "BG" and bgCells or worldCells end
 
 local function SampleColor(enemy)
     local mode = ns.db.barColor
     if mode == "CUSTOM" then return ColorRGB("barCustomColor") end
     if mode == "HEALTH" then return ColorRGB("healthFullColor") end
+    local color = mode == "CLASS" and enemy[16] and RAID_CLASS_COLORS[enemy[14]]
+    if color then return color.r, color.g, color.b end
     return ColorRGB(enemy[3] and "neutralColor" or "hostileColor")
 end
 
@@ -140,98 +183,153 @@ local function SampleAuraList(list)
     return auras
 end
 
-local function ShowSampleAuras(sample, i)
+local function ShowSampleAuras(sample, spec)
     if not ns.ShowSampleAuras then return end
     if ns.StyleAuras then ns.StyleAuras(sample) end
-    local spec = SAMPLE_AURAS[i] or { {}, {} }
+    spec = spec or { {}, {} }
     ns.ShowSampleAuras(sample, SampleAuraList(spec[1]), SampleAuraList(spec[2]))
 end
 
+local function ShowSample(sample, enemy, i)
+    ApplyStyle(sample)
+    ShowClassification(sample, enemy[9])
+    sample.focus:SetAlpha(ns.db.showFocus and enemy[10] and 1 or 0)
+    sample.caster = enemy[7] and true or nil -- (the casting ones go in the Casters list)
+    sample.name:SetText(enemy[1])
+    sample.aggroParts.name:SetText(enemy[1])
+    -- A player's name in class color (battleground frames: Class color on).
+    local color = enemy[16] and ns.db.bgClassColor ~= "BAR" and RAID_CLASS_COLORS[enemy[14]]
+    sample.nameColor, sample.dimmed = color and { color.r, color.g, color.b } or nil, nil
+    sample.name:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
+    local className = enemy[14] and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[enemy[14]] or enemy[14])
+    sample.info:SetText(InfoText(enemy[12], enemy[9], enemy[13], className, enemy[14], enemy[16] or false))
+    sample.health:SetMinMaxValues(0, 1)
+    sample.health:SetStatusBarColor(SampleColor(enemy))
+    StyleAggro(sample)
+    ShowMarker(sample, enemy[6])
+    PlaceName(sample)
+    sample.cell:SetAlpha(1)
+    sample.top:SetAlpha(1)
+    if enemy[17] then -- a battleground stand-in: not visible now
+        ShowAggro(sample, false)
+        ShowTargetOf(sample, nil)
+        sample.selection:SetAlpha(0)
+        HideCast(sample)
+        ShowSampleAuras(sample, nil)
+        if ns.StyleStandIn then ns.StyleStandIn(sample, enemy[1], enemy[14]) end
+        return
+    end
+    ShowSampleLife(sample, enemy, live[i])
+    sample.selection:SetAlpha(enemy[5] and 1 or 0)
+    sample.health:SetAlpha(enemy[15] and ns.FADED or 1)
+    ShowSampleCast(sample, not still and enemy[7] or nil)
+    ShowSampleAuras(sample, enemy[18] or (not enemy[16] and SAMPLE_AURAS[i]) or nil)
+end
+
+-- The samples into the list Layout shows (ns.samples): the world's in their
+-- order; a battleground's sorted like the roster, stand-ins left out with
+-- Out-of-sight players: Hidden.
 local function ShowSamples()
-    for i, enemy in ipairs(SAMPLE_ENEMIES) do
-        local sample = samples[i]
+    local cells, entries = Cells(), {}
+    for i, enemy in ipairs(enemies) do
+        local sample = cells[i]
         if not sample then
             sample = NewCell()
             sample.cell:EnableMouse(false)
-            samples[i] = sample
+            cells[i] = sample
         end
-        ApplyStyle(sample)
-        ShowClassification(sample, enemy[9])
-        sample.focus:SetAlpha(ns.db.showFocus and enemy[10] and 1 or 0)
-        sample.caster = enemy[7] and true or nil -- (the casting ones go in the Casters list)
-        sample.name:SetText(enemy[1])
-        sample.aggroParts.name:SetText(enemy[1])
-        local className = enemy[14] and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[enemy[14]] or enemy[14])
-        sample.info:SetText(InfoText(enemy[12], enemy[9], enemy[13], className, enemy[14], false))
-        sample.health:SetMinMaxValues(0, 1)
-        sample.health:SetStatusBarColor(SampleColor(enemy))
-        StyleAggro(sample)
-        ShowMarker(sample, enemy[6])
-        PlaceName(sample)
-        ShowSampleLife(sample, enemy, live[i])
-        sample.selection:SetAlpha(enemy[5] and 1 or 0)
-        sample.health:SetAlpha(enemy[15] and ns.FADED or 1)
-        ShowSampleCast(sample, not still and enemy[7] or nil)
-        ShowSampleAuras(sample, i)
+        if enemy[17] and ns.db.bgOutOfSight == "HIDE" then
+            Park(sample.cell, true)
+            HideCast(sample)
+        else
+            ShowSample(sample, enemy, i)
+            entries[#entries + 1] = { slot = sample, name = enemy[1], class = enemy[14],
+                health = enemy[17] and 2 or live[i].health, joined = i }
+        end
     end
+    if state == "BG" and ns.SortRoster then ns.SortRoster(entries) end
+    wipe(samples)
+    for i, entry in ipairs(entries) do samples[i] = entry.slot end
 end
 
 local function MoveSamples()
-    for i, enemy in ipairs(SAMPLE_ENEMIES) do
+    local cells = Cells()
+    for i, enemy in ipairs(enemies) do
         local state = live[i]
-        if not enemy[15] then
+        if not enemy[15] and not enemy[17] then
             state.moves = state.moves + 1
             state.health = state.health + HEALTH_STEPS[(state.moves + i) % #HEALTH_STEPS + 1]
             local targets = SAMPLE_TARGETS[i]
-            if targets and state.moves % SWITCH_EVERY == 0 then
+            if not enemy[16] and targets and state.moves % SWITCH_EVERY == 0 then
                 state.target = targets[state.moves / SWITCH_EVERY % #targets + 1]
             end
-            ShowSampleLife(samples[i], enemy, state)
+            ShowSampleLife(cells[i], enemy, state)
         end
     end
 end
 
-local ticker = CreateFrame("Frame")
-ticker:Hide()
-local nextMove = 0
-ticker:SetScript("OnUpdate", function()
-    if not ns.testing or still then return end
-    local now = GetTime()
-    if now >= nextMove then
-        nextMove = now + MOVE_SECONDS
-        MoveSamples()
+local ticker -- (a timer, not per frame)
+
+local function ParkSamples()
+    for _, cells in ipairs({ worldCells, bgCells }) do
+        for _, sample in ipairs(cells) do
+            Park(sample.cell, true)
+            HideCast(sample)
+        end
     end
-end)
+end
+
+-- The samples for the current state, from the start.
+local function Restart()
+    enemies = state == "BG" and BGSamples(bgSize) or SAMPLE_ENEMIES
+    for i, enemy in ipairs(enemies) do
+        live[i] = { health = enemy[2], target = enemy[8], moves = 0 }
+    end
+    ParkSamples()
+    ShowSamples()
+    Layout()
+end
 
 local function EndTest()
     if not ns.testing then return end
-    ns.testing = false
-    ticker:Hide()
-    for _, sample in ipairs(samples) do
-        Park(sample.cell)
-        HideCast(sample)
-    end
+    ns.testing, ns.configuring = false, false
+    if ticker then ticker:Cancel() ticker = nil end
+    ParkSamples()
+    wipe(samples)
+    if ns.UseProfile then ns.UseProfile(ns.InBG and ns.InBG()) end -- (the frames for where you are)
     Layout()
-    if ns.OnTestToggled then ns.OnTestToggled() end -- (the settings window's Test button)
+    if ns.OnTestToggled then ns.OnTestToggled() end -- (the settings window and the config bar)
 end
 
--- Not in a fight (the frames can't be moved then).
+-- Config mode: the samples, the list draggable, the settings window and the
+-- config bar (Settings.lua). Not in a fight (the frames can't move then).
 local function StartTest(frozen)
     still = frozen and true or false
     if InCombatLockdown() then
-        print("|cffff5e00Enemy Frames|r: test mode can't start in combat.")
+        print("|cffff5e00Enemy Frames|r: config mode can't start in combat.")
         return
     end
-    for i, enemy in ipairs(SAMPLE_ENEMIES) do
-        live[i] = { health = enemy[2], target = enemy[8], moves = 0 }
-    end
-    ns.testing = true
-    ShowSamples()
-    nextMove = GetTime() + MOVE_SECONDS
-    ticker:Show()
-    Layout()
+    state = ns.InBG and ns.InBG() and "BG" or "WORLD"
+    ns.testing, ns.configuring = true, true
+    if ns.UseProfile then ns.UseProfile(state == "BG") end
+    Restart()
+    if ticker then ticker:Cancel() end
+    ticker = C_Timer.NewTicker(MOVE_SECONDS, function()
+        if ns.testing and not still then MoveSamples() end
+    end)
     if ns.OnTestToggled then ns.OnTestToggled() end
 end
+
+-- World or Battleground (state "WORLD" / "BG"), and the made-up team's size.
+local function SetConfigState(newState, size)
+    if not ns.testing then return end
+    state, bgSize = newState, size or bgSize
+    if ns.UseProfile then ns.UseProfile(state == "BG") end
+    Restart()
+    if ns.OnTestToggled then ns.OnTestToggled() end
+end
+
+local function ConfigState() return state, bgSize end
 
 local function ToggleTest(frozen)
     if ns.testing then EndTest() else StartTest(frozen) end
@@ -240,20 +338,21 @@ end
 SLASH_ENEMYFRAMESKRONOS1, SLASH_ENEMYFRAMESKRONOS2 = "/efk", "/enemyframes"
 SlashCmdList.ENEMYFRAMESKRONOS = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
-    if msg == "test" then
+    if msg == "config" or msg == "test" then
         ToggleTest()
-    elseif msg == "test still" or msg == "still" then
+    elseif msg == "config still" or msg == "test still" or msg == "still" then
         ToggleTest(true)
     elseif msg == "auras" and ns.PrintAuras then
         ns.PrintAuras()
-    elseif (msg == "" or msg == "config" or msg == "options") and ns.ToggleSettings then
+    elseif (msg == "" or msg == "options") and ns.ToggleSettings then
         ns.ToggleSettings()
     else
         print("|cffff5e00Enemy Frames|r: /efk - the settings window, open or closed")
-        print("|cffff5e00Enemy Frames|r: /efk test - sample frames with casts and debuffs, on or off")
-        print("|cffff5e00Enemy Frames|r: /efk test still - the same, standing still and not casting")
+        print("|cffff5e00Enemy Frames|r: /efk config - config mode: sample frames to set up the world's and the battleground's frames")
+        print("|cffff5e00Enemy Frames|r: /efk config still - the same, standing still and not casting")
         print("|cffff5e00Enemy Frames|r: /efk auras - your target's auras as the game gives them (to check timers)")
     end
 end
 
 ns.ShowSamples, ns.EndTest, ns.ToggleTest = ShowSamples, EndTest, ToggleTest
+ns.SetConfigState, ns.ConfigState, ns.BG_SIZES = SetConfigState, ConfigState, BG_SIZES

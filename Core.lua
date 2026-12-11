@@ -110,7 +110,9 @@ local defaults = {
     spacing = 2, showTargetOf = true, healthText = "NONE", lowHealthGlow = true, lowHealth = 0.2, showFocus = true,
     showHover = true, showClassification = true, hideMinor = false, style = "BARS", warnOffscreen = true,
     joinSound = false, joinSoundKit = "RAID_WARNING",
-    frameScale = 1, rows = 10, maxBars = 10, barWidth = 150, barHeight = 24,
+    frameScale = 1, rows = 10, maxBars = 10, barWidth = 150,
+    bgArrange = "GRID", bgSort = "CLASS", bgOutOfSight = "DIM", bgClassColor = "NAME", -- (battleground frames)
+    barHeight = 24,
     showTimer = true, timerSize = 1, showSwipe = true,
     barTexture = "RAID", barColor = "REACTION", backgroundAlpha = 1, font = "FRIZ", textSize = TEXT_SIZE,
     textOutline = "OUTLINE", showTitle = true, lockPosition = false, maxDebuffs = MAX_DEBUFFS, iconSize = 1,
@@ -213,7 +215,7 @@ title:RegisterForDrag("LeftButton")
 -- Not in combat: the click buttons can only follow the list out of combat.
 local dragging = false
 title:SetScript("OnDragStart", function()
-    if ns.db.lockPosition or InCombatLockdown() then return end
+    if (ns.db.lockPosition and not ns.configuring) or InCombatLockdown() then return end
     dragging = true
     holder:StartMoving()
 end)
@@ -222,7 +224,7 @@ title:SetScript("OnDragStop", function()
     dragging = false
     holder:StopMovingOrSizing()
     local point, _, relativePoint, x, y = holder:GetPoint()
-    EnemyFramesKronosDB.position = { point = point, relativePoint = relativePoint, x = x, y = y }
+    ns.db.position = { point = point, relativePoint = relativePoint, x = x, y = y } -- (the world's or the battleground's)
     if ns.Layout then ns.Layout() end -- (the click buttons move with it)
 end)
 
@@ -258,7 +260,7 @@ do
     local dragged, key -- what the drag moves, and where it's saved
     label:SetScript("OnDragStart", function()
         dragged = nil
-        if ns.db.lockPosition then return end
+        if ns.db.lockPosition and not ns.configuring then return end
         if ns.db.castersPlace == "MOVABLE" then dragged, key = spot, "castersPosition" else dragged, key = holder, "position" end
         dragged:StartMoving()
     end)
@@ -266,7 +268,7 @@ do
         if not dragged then return end
         dragged:StopMovingOrSizing()
         local point, _, relativePoint, x, y = dragged:GetPoint()
-        EnemyFramesKronosDB[key] = { point = point, relativePoint = relativePoint, x = x, y = y }
+        ns.db[key] = { point = point, relativePoint = relativePoint, x = x, y = y }
     end)
     casterList.frame, casterList.spot, casterList.title = frame, spot, label
 end
@@ -281,8 +283,8 @@ local function UpdateScale()
         spot:SetScale(ns.db.frameScale)
         if ratio ~= 1 then
             local point, _, relativePoint, x, y = spot:GetPoint()
-            EnemyFramesKronosDB[key] = { point = point, relativePoint = relativePoint, x = x * ratio, y = y * ratio }
-            PlaceGrid(EnemyFramesKronosDB[key], spot)
+            ns.db[key] = { point = point, relativePoint = relativePoint, x = x * ratio, y = y * ratio }
+            PlaceGrid(ns.db[key], spot)
         end
     end
 end
@@ -316,4 +318,5 @@ ns.FONTS, ns.OUTLINES = FONTS, OUTLINES
 ns.Choice, ns.TitleShown = Choice, TitleShown
 ns.ClickToTarget, ns.FrameSize, ns.IconSize, ns.NewFrame = ClickToTarget, FrameSize, IconSize, NewFrame
 ns.GamepadUI, ns.grid, ns.holder, ns.PlaceGrid, ns.title = GamepadUI, grid, holder, PlaceGrid, title
+ns.DEFAULT_POSITION = DEFAULT_POSITION
 ns.GridCorner, ns.AnchorGrid, ns.casterList, ns.UpdateScale = GridCorner, AnchorGrid, casterList, UpdateScale

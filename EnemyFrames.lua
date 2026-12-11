@@ -79,6 +79,44 @@ for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_
     events:RegisterEvent(event)
 end
 events:RegisterUnitEvent("UNIT_AURA", "player") -- (a tank stance's buff)
+-- Battlegrounds have their own frames: a second set of settings with its own
+-- position (EnemyFramesKronosDB.bg), used inside a battleground and in
+-- config mode's Battleground state. Made the first time from the world's
+-- settings, so it starts out looking the same.
+local BG_START = { barColor = "CLASS" } -- (class colors suit a list of players)
+local function BGProfile()
+    local saved = EnemyFramesKronosDB
+    local bg = saved.bg
+    if not bg then
+        bg = {}
+        for key, value in pairs(saved) do
+            if type(value) ~= "table" then bg[key] = value end
+        end
+        if saved.position then bg.position = CopyTable(saved.position) end
+        for key, value in pairs(BG_START) do bg[key] = value end
+        saved.bg = bg
+    end
+    for key, value in pairs(defaults) do
+        if bg[key] == nil then bg[key] = value end
+    end
+    return bg
+end
+
+local function UseProfile(bg)
+    local wanted = bg and BGProfile() or EnemyFramesKronosDB
+    if not wanted or ns.db == wanted then return end
+    db, ns.db, ns.bgProfile = wanted, wanted, bg and true or nil
+    holder:SetScale(db.frameScale)
+    casterList.spot:SetScale(db.frameScale)
+    PlaceGrid(db.position or ns.DEFAULT_POSITION)
+    if db.castersPosition then PlaceGrid(db.castersPosition, casterList.spot) end
+    UpdateScale()
+    UpdateSize()
+    ns.Refresh()
+    if ns.RefreshSettings then ns.RefreshSettings() end
+end
+ns.UseProfile = UseProfile
+
 local function OnEvent(_, event, unit)
     if event == "ADDON_LOADED" then
         if unit ~= ADDON_NAME then return end
