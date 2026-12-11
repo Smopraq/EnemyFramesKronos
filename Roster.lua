@@ -131,12 +131,18 @@ end
 -- The scoreboard
 ---------------------------------------------------------------------------
 
+-- Teammates by unit token (raid1..raid40, party1..party4): the same group
+-- the raid frames show, whichever list the game keeps it in.
 local function ReadFriends()
     wipe(friends)
-    friendCount = GetNumGroupMembers()
-    for i = 1, friendCount do
-        local name = Plain(GetRaidRosterInfo(i))
-        if name then friends[name] = true end
+    friendCount = 0
+    for i = 1, 40 do
+        local name = Plain(UnitName("raid" .. i))
+        if name then friends[name] = true friendCount = friendCount + 1 end
+    end
+    for i = 1, 4 do
+        local name = Plain(UnitName("party" .. i))
+        if name then friends[name] = true friendCount = friendCount + 1 end
     end
 end
 
