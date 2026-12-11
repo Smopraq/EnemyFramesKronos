@@ -1,0 +1,322 @@
+local _, ns = ...
+
+-- Enemy cooldowns (L): big timer icons right of an enemy player's bar
+-- (left of it in a mirrored list) for the important spells and trinkets
+-- they used. Event driven: one combat log listener, one timer per cooldown
+-- for its end; the icons' numbers run on Auras.lua's shared ticker.
+--
+-- How it knows: the 1.12.1 server sends every cast that isn't triggered
+-- by another spell to everyone near the caster (vmangos Spell.cpp,
+-- IsNeedSendToClient and SendSpellGo: SendObjectMessageToSet); jimsproxy
+-- passes SMSG_SPELL_GO on (SpellHandler.cs HandleSpellGo); the client turns
+-- it into SPELL_CAST_SUCCESS. This client gives 0 as the spell ID for
+-- players (LibClassicCasterino reads the name for that), so spells are
+-- matched by name, in your client's language (GetSpellInfo of the IDs).
+
+local NewIcon, StyleIcon, ShowIcon, HideIcon = ns.NewAuraIcon, ns.StyleAuraIcon, ns.ShowAuraIcon, ns.HideAuraIcon
+local IconSize, ICON_GAP = ns.IconSize, ns.ICON_GAP
+if not (NewIcon and IconSize) then return end -- (a file before this one didn't load)
+
+local MAX_COOLDOWNS = 4 -- icons beside one bar, the soonest back first
+local PLAYER = COMBATLOG_OBJECT_TYPE_PLAYER or 0x400
+local HOSTILE = COMBATLOG_OBJECT_REACTION_HOSTILE or 0x40
+local band, GetTime = bit.band, GetTime
+
+-- Spell ID = { seconds, group }. Seconds: the 1.12.1 Spell.dbc's
+-- RecoveryTime or CategoryRecoveryTime (the bigger), without talents.
+-- Trinkets: their item's cooldown (jimsproxy CSV ItemEffect: 300000 ms for
+-- every PvP trinket, 600000 for the Net-o-Matic Projector). Group: what
+-- Preparation ("ROGUE") and Cold Snap ("FROST") finish; a number is a
+-- shared cooldown (Spell.dbc category 19: the three shocks).
+local SPELLS = {
+    -- Warrior
+    [6552] = { 10 }, -- Pummel
+    [72] = { 12 }, -- Shield Bash
+    [20252] = { 30 }, -- Intercept
+    [100] = { 15 }, -- Charge
+    [18499] = { 30 }, -- Berserker Rage
+    [5246] = { 180 }, -- Intimidating Shout
+    [1719] = { 1800 }, -- Recklessness
+    [871] = { 1800 }, -- Shield Wall
+    [20230] = { 1800 }, -- Retaliation
+    [12328] = { 180 }, -- Death Wish
+    [676] = { 60 }, -- Disarm
+    [12809] = { 45 }, -- Concussion Blow
+    -- Rogue
+    [1766] = { 10, "ROGUE" }, -- Kick
+    [1776] = { 10, "ROGUE" }, -- Gouge
+    [2094] = { 300, "ROGUE" }, -- Blind
+    [1856] = { 300, "ROGUE" }, -- Vanish
+    [5277] = { 300, "ROGUE" }, -- Evasion
+    [2983] = { 300, "ROGUE" }, -- Sprint
+    [408] = { 20, "ROGUE" }, -- Kidney Shot
+    [14177] = { 180, "ROGUE" }, -- Cold Blood
+    [13750] = { 300, "ROGUE" }, -- Adrenaline Rush
+    [13877] = { 120, "ROGUE" }, -- Blade Flurry
+    [14183] = { 120, "ROGUE" }, -- Premeditation
+    [14185] = { 600 }, -- Preparation
+    -- Mage
+    [2139] = { 30 }, -- Counterspell
+    [1953] = { 15 }, -- Blink
+    [11958] = { 300, "FROST" }, -- Ice Block
+    [122] = { 25, "FROST" }, -- Frost Nova
+    [12472] = { 600 }, -- Cold Snap
+    [12051] = { 480 }, -- Evocation
+    [12043] = { 180 }, -- Presence of Mind
+    [12042] = { 180 }, -- Arcane Power
+    [11129] = { 180 }, -- Combustion
+    -- Priest
+    [8122] = { 30 }, -- Psychic Scream
+    [15487] = { 45 }, -- Silence
+    [10060] = { 180 }, -- Power Infusion
+    [14751] = { 180 }, -- Inner Focus
+    [6346] = { 30 }, -- Fear Ward
+    [13908] = { 600 }, -- Desperate Prayer
+    -- Warlock
+    [6789] = { 120 }, -- Death Coil
+    [5484] = { 40 }, -- Howl of Terror
+    [18708] = { 900 }, -- Fel Domination
+    [18288] = { 180 }, -- Amplify Curse
+    -- Druid
+    [5211] = { 60 }, -- Bash
+    [16979] = { 15 }, -- Feral Charge
+    [22812] = { 60 }, -- Barkskin
+    [17116] = { 180 }, -- Nature's Swiftness (the shaman's has the same name and time)
+    [29166] = { 360 }, -- Innervate
+    [1850] = { 300 }, -- Dash
+    [22842] = { 180 }, -- Frenzied Regeneration
+    -- Hunter
+    [19503] = { 30 }, -- Scatter Shot
+    [1499] = { 15 }, -- Freezing Trap
+    [19577] = { 60 }, -- Intimidation
+    [19263] = { 300 }, -- Deterrence
+    [5384] = { 30 }, -- Feign Death
+    [19574] = { 120 }, -- Bestial Wrath
+    [3045] = { 300 }, -- Rapid Fire
+    [19386] = { 120 }, -- Wyvern Sting
+    -- Paladin
+    [853] = { 60 }, -- Hammer of Justice
+    [642] = { 300 }, -- Divine Shield
+    [1022] = { 300 }, -- Blessing of Protection
+    [1044] = { 20 }, -- Blessing of Freedom
+    [633] = { 3600 }, -- Lay on Hands
+    [20216] = { 120 }, -- Divine Favor
+    [20066] = { 60 }, -- Repentance
+    [498] = { 300 }, -- Divine Protection
+    -- Shaman
+    [8042] = { 6, 19 }, -- Earth Shock
+    [8050] = { 6, 19 }, -- Flame Shock
+    [8056] = { 6, 19 }, -- Frost Shock
+    [8177] = { 15 }, -- Grounding Totem
+    [16190] = { 300 }, -- Mana Tide Totem
+    [16166] = { 180 }, -- Elemental Mastery
+    -- Racials
+    [7744] = { 120 }, -- Will of the Forsaken
+    [20589] = { 60 }, -- Escape Artist
+    [20594] = { 180 }, -- Stoneform
+    [20600] = { 180 }, -- Perception
+    [20549] = { 120 }, -- War Stomp
+    [20554] = { 180 }, -- Berserking
+    [20572] = { 120 }, -- Blood Fury
+    [20580] = { 10 }, -- Shadowmeld
+    -- Trinkets and items (the PvP trinket's spell is named by what it frees from)
+    [5579] = { 300 }, -- Immune Root/Snare/Stun
+    [23273] = { 300 }, -- Immune Charm/Fear/Polymorph
+    [23274] = { 300 }, -- Immune Fear/Polymorph/Snare
+    [23276] = { 300 }, -- Immune Fear/Polymorph/Stun
+    [23277] = { 300 }, -- Immune Charm/Fear/Stun
+    [13120] = { 600 }, -- Net-o-Matic
+}
+local RESETS = { [14185] = "ROGUE", [12472] = "FROST" } -- Preparation, Cold Snap
+
+-- byName[spell name] = { id, seconds, group, icon, key }; key: what a cast
+-- puts on cooldown (the shared category, or the name).
+local byName = {}
+for id, spell in pairs(SPELLS) do
+    local name, _, icon = GetSpellInfo(id)
+    if name then
+        byName[name] = { id = id, name = name, seconds = spell[1], group = spell[2], icon = icon,
+            key = type(spell[2]) == "number" and spell[2] or name }
+    end
+end
+
+-- active[player name][key] = { name, icon, duration, expiration, group }
+local active = {}
+
+local function Prune(list, now)
+    for key, cd in pairs(list) do
+        if cd.expiration <= now then list[key] = nil end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Icons
+---------------------------------------------------------------------------
+
+local function Parts(slot)
+    local parts = slot.cooldowns
+    if parts then return parts end
+    local holder = CreateFrame("Frame", nil, slot.cell)
+    holder:SetAllPoints(slot.cell)
+    holder:SetFrameLevel(slot.health:GetFrameLevel() + 14) -- (with the auras: above the bar, its glows, text and cast bar)
+    parts = { holder = holder, icons = {} }
+    for i = 1, MAX_COOLDOWNS do parts.icons[i] = NewIcon(holder) end
+    slot.cooldowns = parts
+    return parts
+end
+
+-- The room the icons take beside the bar, which the debuffs (and crowd
+-- control's icon in a mirrored list) move past (Auras.lua).
+local function Room(slot) return slot.cooldownRoom or 0 end
+
+local function SetRoom(slot, room)
+    local old = slot.cooldownRoom or 0
+    if room == old then return end
+    slot.cooldownRoom = room
+    if ns.ShiftAuras then ns.ShiftAuras(slot, room - old) end
+end
+
+local function SoonestFirst(a, b) return a.expiration < b.expiration end
+local sorted = {}
+
+-- list: cooldowns as ShowIcon takes them (name, icon, duration, expiration,
+-- loop, frozen).
+local function Show(slot, list)
+    wipe(sorted)
+    for _, cd in pairs(list) do sorted[#sorted + 1] = cd end
+    if #sorted == 0 and not slot.cooldowns then return end
+    local parts = Parts(slot)
+    table.sort(sorted, SoonestFirst)
+    local size = IconSize()
+    local count = math.min(#sorted, MAX_COOLDOWNS)
+    for i, icon in ipairs(parts.icons) do
+        if i <= count then
+            if icon.cooldownSize ~= size then
+                StyleIcon(icon, size)
+                icon.cooldownSize = size
+            end
+            icon:ClearAllPoints()
+            local x = ICON_GAP + (i - 1) * (size + 1)
+            if slot.mirrored then
+                icon:SetPoint("RIGHT", slot.cell, "LEFT", -x, 0)
+            else
+                icon:SetPoint("LEFT", slot.cell, "RIGHT", x, 0)
+            end
+            ShowIcon(icon, sorted[i])
+        elseif icon:IsShown() then
+            HideIcon(icon)
+        end
+    end
+    SetRoom(slot, count > 0 and count * (size + 1) - 1 + ICON_GAP or 0)
+end
+
+-- Who a frame shows: a stand-in's name, or its nameplate unit's when
+-- that's a player.
+local function PlayerOf(slot)
+    if slot.rosterName then return slot.rosterName end
+    local unit = slot.unit
+    if unit and UnitIsPlayer(unit) then return UnitName(unit) end
+end
+
+local none = {}
+local function UpdateCooldowns(slot)
+    if slot.sampleCooldowns then Show(slot, slot.sampleCooldowns) return end
+    local name = PlayerOf(slot)
+    local list = name and active[name]
+    if list then Prune(list, GetTime()) end
+    Show(slot, list or none)
+end
+
+-- Every frame that shows this player: their stand-in and their nameplate's.
+local function Refresh(name)
+    local row = ns.RosterRows and ns.RosterRows[name]
+    if row and row.rosterName == name then UpdateCooldowns(row) end
+    if ns.ForEachListed then
+        ns.ForEachListed(function(slot)
+            if slot.unit and not slot.rosterName and UnitName(slot.unit) == name then UpdateCooldowns(slot) end
+        end)
+    end
+end
+
+---------------------------------------------------------------------------
+-- The combat log
+---------------------------------------------------------------------------
+
+local function Used(player, spell, now)
+    local list = active[player]
+    if not list then
+        list = {}
+        active[player] = list
+    end
+    local finishes = RESETS[spell.id]
+    if finishes then
+        for key, cd in pairs(list) do
+            if cd.group == finishes then list[key] = nil end
+        end
+    end
+    list[spell.key] = { name = spell.name, icon = spell.icon, duration = spell.seconds,
+        expiration = now + spell.seconds, group = spell.group }
+    Refresh(player)
+    C_Timer.After(spell.seconds + 0.05, function() Refresh(player) end) -- (then it's gone)
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_ENTERING_WORLD" then
+        wipe(active) -- (a new place, new enemies)
+        return
+    end
+    local _, subevent, _, _, srcName, srcFlags, _, _, _, _, _, spellId, spellName = CombatLogGetCurrentEventInfo()
+    if subevent ~= "SPELL_CAST_SUCCESS" or not srcName then return end
+    if band(srcFlags, PLAYER) == 0 or band(srcFlags, HOSTILE) == 0 then return end
+    local spell = byName[spellName]
+    if not spell then
+        local name = spellId and spellId ~= 0 and SPELLS[spellId] and GetSpellInfo(spellId)
+        spell = name and byName[name]
+        if not spell then return end
+    end
+    Used(srcName:match("^[^-]+"), spell, GetTime()) -- (without a realm)
+end)
+
+---------------------------------------------------------------------------
+-- Config mode's samples (Test.lua)
+---------------------------------------------------------------------------
+
+-- Per class: spell ID, seconds left at the start. Every third sample also
+-- has its PvP trinket on cooldown.
+local SAMPLES = {
+    WARRIOR = { { 20252, 22 }, { 5246, 140 }, { 18499, 9 } },
+    MAGE = { { 2139, 18 }, { 1953, 6 }, { 11958, 240 } },
+    PRIEST = { { 8122, 21 }, { 15487, 33 } },
+    ROGUE = { { 1766, 7 }, { 1856, 190 }, { 2094, 260 } },
+    DRUID = { { 5211, 41 }, { 22812, 25 } },
+    HUNTER = { { 19503, 12 }, { 19263, 170 } },
+    WARLOCK = { { 6789, 95 }, { 5484, 28 } },
+    PALADIN = { { 853, 38 }, { 642, 210 } },
+    SHAMAN = { { 8042, 4 }, { 8177, 11 } },
+}
+local TRINKET = { 23276, 280 }
+
+-- still: the times stand (/efkc still); otherwise they run down and start
+-- over. class nil: none.
+local function ShowSampleCooldowns(sample, class, index, still)
+    local specs = class and SAMPLES[class]
+    local list = {}
+    if specs then
+        local now = GetTime()
+        local function Add(spec)
+            local name, _, icon = GetSpellInfo(spec[1])
+            local seconds = SPELLS[spec[1]][1]
+            list[#list + 1] = { name = name, icon = icon, duration = seconds, expiration = now + spec[2],
+                loop = not still or nil, frozen = still and spec[2] or nil }
+        end
+        for _, spec in ipairs(specs) do Add(spec) end
+        if index % 3 == 0 then Add(TRINKET) end
+    end
+    sample.sampleCooldowns = list
+    Show(sample, list)
+end
+
+ns.UpdateCooldowns, ns.CooldownRoom, ns.ShowSampleCooldowns = UpdateCooldowns, Room, ShowSampleCooldowns

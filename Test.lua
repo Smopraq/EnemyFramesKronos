@@ -219,6 +219,7 @@ local function ShowSample(sample, enemy, i)
         HideCast(sample)
         ShowSampleAuras(sample, nil)
         if ns.StyleStandIn then ns.StyleStandIn(sample, enemy[1], enemy[14]) end
+        if ns.ShowSampleCooldowns then ns.ShowSampleCooldowns(sample, enemy[14], i, still) end
         return
     end
     if ns.ShowStandInMarks then ns.ShowStandInMarks(sample) end
@@ -227,6 +228,7 @@ local function ShowSample(sample, enemy, i)
     sample.health:SetAlpha(enemy[15] and ns.FADED or 1)
     ShowSampleCast(sample, not still and enemy[7] or nil)
     ShowSampleAuras(sample, enemy[18] or (not enemy[16] and SAMPLE_AURAS[i]) or nil)
+    if ns.ShowSampleCooldowns then ns.ShowSampleCooldowns(sample, enemy[14], i, still) end
 end
 
 -- The samples into the list Layout shows (ns.samples): the world's in their

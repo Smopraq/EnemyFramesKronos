@@ -17,6 +17,7 @@ libs\LibClassicDurations\npcAbilities.lua
 Core.lua
 Frames.lua
 Auras.lua
+Cooldowns.lua
 List.lua
 Test.lua
 Targeting.lua

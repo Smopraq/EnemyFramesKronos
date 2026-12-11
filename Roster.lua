@@ -76,6 +76,7 @@ local function StyleStandIn(row, name, class)
     row.lowHealth:Hide()
     row.cell:SetAlpha(0.6) -- not visible now
     row.top:SetAlpha(0.75) -- (the text ignores the cell's alpha)
+    if ns.UpdateCooldowns then ns.UpdateCooldowns(row) end -- (cooldowns are known out of sight too)
 end
 
 -- A config mode sample that is a live bar again (Test.lua).

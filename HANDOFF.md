@@ -62,8 +62,28 @@ rollback/2026-12-11-6 = last state before config mode.
   0-90%, default 50%), gradient layers scaled by slot.seeAlpha, bar text
   layer (slot.textLayer) hidden. Over the bar: cast levels health +9..+11,
   under the crowd control bar (+12).
-- Not done yet (agreed earlier, need L's go): cast-tracked enemy
-  cooldowns; List.lua's per-frame OnUpdate scripts (rule break, fix later).
+- Enemy cooldowns (Cooldowns.lua, thread "Add enemy cooldown tracking"):
+  COMBAT_LOG_EVENT_UNFILTERED SPELL_CAST_SUCCESS from hostile players
+  (srcFlags TYPE_PLAYER + REACTION_HOSTILE), matched by spell NAME
+  (1.14.2 gives spellId 0 for players; names via GetSpellInfo, so any
+  client language). ~80 spells, seconds = max(RecoveryTime,
+  CategoryRecoveryTime) from 1.12.1 Spell.dbc (fields 19/20, name 120;
+  F:\VC\Projects\wowdev\wow 1.12.1\DBFilesClient), no talents. PvP trinket
+  spells 5579/23273/23274/23276/23277 = 300 s, Net-o-Matic 600 s (jimsproxy
+  build-single\CSV\ItemEffect1.csv). Shocks share key 19; Preparation /
+  Cold Snap clear ROGUE / FROST groups. Stored per player name, wiped on
+  PLAYER_ENTERING_WORLD; one C_Timer.After per cooldown end; numbers on
+  Auras.lua's ticker (icons reuse Auras NewIcon/StyleIcon/ShowIcon via
+  ns.NewAuraIcon etc.). Up to 4 icons (IconSize) right of the bar, mirrored
+  lists left; soonest first. slot.cooldownRoom: Auras Show starts outside
+  debuffs past it, ns.ShiftAuras moves them (and mirrored cc icon) when it
+  changes. Hooks: Auras UpdateSlot, Roster StyleStandIn (stand-ins keep
+  cooldowns), Test ShowSample (ns.ShowSampleCooldowns per class, every 3rd
+  sample has a trinket). Chain checked in code (vmangos SendSpellGo
+  broadcast, jimsproxy HandleSpellGo forwards); untested in game for enemy
+  players and the proxy's hostile flag. List.lua IconRoom doesn't count
+  cooldown room (multi-column world lists may overlap).
+- Not done yet: List.lua's per-frame OnUpdate scripts (rule break, fix later).
 
 ## Older notes (2026-11-23)
 

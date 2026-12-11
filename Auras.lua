@@ -557,7 +557,8 @@ local function Show(slot, debuffs, buffs, cc, ccIcon)
     local inside = Inside()
     local size, icons, used = AuraSize(), parts.icons, 0
     local gap = inside and 1 or ICON_GAP
-    local x = inside and 2 or ICON_GAP
+    local room = ns.CooldownRoom and ns.CooldownRoom(slot) or 0 -- (an enemy player's cooldowns come first: Cooldowns.lua)
+    local x = inside and 2 or ICON_GAP + room
     local function Place(aura)
         used = used + 1
         local icon = icons[used]
@@ -571,10 +572,25 @@ local function Show(slot, debuffs, buffs, cc, ccIcon)
     for i = used + 1, #icons do
         if icons[i]:IsShown() or icons[i].auraName then HideIcon(icons[i]) end
     end
-    parts.ccOffset = inside and ICON_GAP or x + ICON_GAP - 1 -- (mirrored: past the debuffs)
+    parts.ccOffset = inside and ICON_GAP + room or x + ICON_GAP - 1 -- (mirrored: past the debuffs and cooldowns)
     if ccIcon then ShowIcon(parts.ccIcon, ccIcon) else HideIcon(parts.ccIcon) end
     PlaceAuras(slot)
     if cc then ShowCrowdControlBar(slot, parts.ccBar, cc) else HideCrowdControlBar(parts.ccBar) end
+end
+
+-- An enemy player's cooldown icons took more or less room beside the bar
+-- (Cooldowns.lua): the debuffs outside the bar, and crowd control's icon
+-- in a mirrored list, move by as much.
+local function ShiftAuras(slot, delta)
+    local parts = slot.auras
+    if not parts or delta == 0 then return end
+    if not Inside() then
+        for _, icon in ipairs(parts.icons) do
+            if icon.offset then icon.offset = icon.offset + delta end
+        end
+    end
+    if parts.ccOffset then parts.ccOffset = parts.ccOffset + delta end
+    PlaceAuras(slot)
 end
 
 local function UpdateAuras(slot)
@@ -699,9 +715,12 @@ local function UpdateSlot(slot)
     UpdateFade(slot)
     UpdatePower(slot)
     UpdateAuras(slot)
+    if ns.UpdateCooldowns then ns.UpdateCooldowns(slot) end
     UpdateCast(slot)
 end
 
 ns.aurasPorted = true -- (List.lua keeps the icons' room)
 ns.UpdateAuras, ns.UpdateSlot, ns.StyleAuras = UpdateAuras, UpdateSlot, StyleAuras
 ns.ShowSampleAuras, ns.PrintAuras, ns.PlaceAuras = ShowSampleAuras, PrintAuras, PlaceAuras
+ns.NewAuraIcon, ns.StyleAuraIcon, ns.ShowAuraIcon, ns.HideAuraIcon = NewIcon, StyleIcon, ShowIcon, HideIcon -- (Cooldowns.lua)
+ns.ShiftAuras = ShiftAuras
