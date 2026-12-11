@@ -331,12 +331,10 @@ end
 -- Icons (placed by Auras.lua's Layout, with the debuffs)
 ---------------------------------------------------------------------------
 
--- (L: tell the kinds apart) a 1 px edge: consumables green, engineering
--- orange, gear purple; class cooldowns black. An active effect also glows
--- in it; a class skill's effect in the highlight color.
-local EDGES = { CONSUME = { 0.2, 0.85, 0.3 }, ENGI = { 1, 0.55, 0.1 }, GEAR = { 0.7, 0.35, 1 } }
+-- (L: tell the kinds apart) each kind its own shape and edge color
+-- (Auras.lua LOOKS): consumables, engineering, gear by kind; a class
+-- cooldown SKILL, its effect on them BUFF. An active effect also glows.
 local LABELS = { CONSUME = "Consumable", ENGI = "Engineering", GEAR = "Gear", MAJOR = "Skill" } -- (the tooltip)
-local skillEdge = {}
 
 local function BySoonest(a, b) return (a.frozen or a.expiration) < (b.frozen or b.expiration) end
 
@@ -354,16 +352,15 @@ local function Show(slot, list)
     local had = #hot + #waiting
     wipe(hot)
     wipe(waiting)
-    skillEdge[1], skillEdge[2], skillEdge[3] = ns.ColorRGB("highlightColor")
     for _, cd in pairs(list) do
         local effect = cd.effect
         local shown = effect and effect.expiration > now and effect or cd
         if shown.active then
-            shown.edge = shown.kind == "MAJOR" and skillEdge or EDGES[shown.kind]
+            shown.look = shown.kind == "MAJOR" and "BUFF" or shown.kind
             shown.tip = LABELS[shown.kind]
             hot[#hot + 1] = shown
         else
-            shown.edge, shown.tip = EDGES[shown.kind], "Cooldown"
+            shown.look, shown.tip = shown.kind == "MAJOR" and "SKILL" or shown.kind, "Cooldown"
             waiting[#waiting + 1] = shown
         end
     end

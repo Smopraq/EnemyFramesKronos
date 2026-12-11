@@ -351,3 +351,15 @@ New files / TOC changes need a full client restart, not /reload.
   (sum = 135%, colors clip to white/neon). Removed (VIVID, icon.vivid gone); art now drawn plain like Blizzard's.
   This supersedes the VIVID notes above. Active-icon edge glow softened 0.9 -> 0.6 alpha. Layout unchanged.
 - Checked: luajit -bl Auras.lua. Untested in game.
+
+## Icon shapes and colors (tag rollback/2026-12-11-28)
+- L: a distinctive color and shape per kind. Auras.lua LOOKS (aura.look key): BUFF gold hexagon (buffs on them,
+  class skill effects), CONSUME green circle, ENGI orange diamond, GEAR purple shield, SKILL steel square (class
+  cooldowns), CC red triangle, DEBUFF teal octagon (dispel type stays as the soft inner glow). Replaces aura.edge,
+  Cooldowns.lua EDGES/skillEdge and CC_EDGE.
+- Per shape 3 files in media\ (64x64 TGA, white + alpha): icon_<shape> (edge, tinted), _mask (art mask, ring
+  3.2/64 inside), _glow (soft inner glow, tinted; replaces the icon's NewGlow). Made by tools-free script kept in
+  project files efk-shapes/gen.py (numpy, analytic SDF). Swipe uses _mask via SetSwipeTexture when present.
+- Inferred, not seen in game: 1.14.2 has CreateMaskTexture/AddMaskTexture and Cooldown:SetSwipeTexture (guarded:
+  without masks the art falls back to a square inset 1 px).
+- Checked: luajit -bl Auras.lua, Cooldowns.lua; TGA md5 match on device. Untested in game.

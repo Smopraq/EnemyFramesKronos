@@ -122,6 +122,33 @@ ticker:Hide()
 -- past the usual 8% crop: cut 11% off a side.
 local CROP_IN, CROP_OUT = 0.11, 0.89
 
+-- (L: a distinctive color and shape per kind) the icon's shape (media\icon_<shape>:
+-- the colored edge; _mask: the art, a ring inside it; _glow: a soft glow
+-- inside the ring) and its edge color.
+local LOOKS = {
+    BUFF = { "hexagon", 1, 0.82, 0.2 }, -- active effects on them (buffs, class skill effects)
+    CONSUME = { "circle", 0.2, 0.85, 0.3 }, -- potions, healthstones, runes
+    ENGI = { "diamond", 1, 0.55, 0.1 }, -- engineering
+    GEAR = { "shield", 0.7, 0.35, 1 }, -- trinkets and gear
+    SKILL = { "square", 0.55, 0.62, 0.7 }, -- class cooldowns
+    CC = { "triangle", 0.9, 0.12, 0.12 }, -- crowd control
+    DEBUFF = { "octagon", 0.1, 0.7, 0.65 }, -- other debuffs
+}
+local SHAPES = "Interface\\AddOns\\EnemyFramesKronos\\media\\icon_"
+local CLAMP = "CLAMPTOBLACKADDITIVE"
+local function SetShape(icon, shape)
+    if icon.shape == shape then return end
+    icon.shape = shape
+    local file = SHAPES .. shape
+    icon.edge:SetTexture(file)
+    icon.glowTexture:SetTexture(file .. "_glow")
+    if icon.mask then
+        icon.mask:SetTexture(file .. "_mask", CLAMP, CLAMP)
+        if icon.cooldown.SetSwipeTexture then icon.cooldown:SetSwipeTexture(file .. "_mask") end
+    end
+end
+local function SetGlowColor(glow, r, g, b, a) glow.texture:SetVertexColor(r, g, b, a or 1) end
+
 -- (L) hovering an icon names it: its name, its dispel type, what it is and
 -- its time left. Read once on entering: nothing runs while it's open.
 local function Clock(left)
@@ -152,13 +179,20 @@ local function NewIcon(parent)
     icon:SetScript("OnEnter", IconEnter)
     icon:SetScript("OnLeave", IconLeave)
     icon:SetScript("OnMouseWheel", IconWheel)
-    local edge = icon:CreateTexture(nil, "BACKGROUND")
+    local edge = icon:CreateTexture(nil, "BACKGROUND") -- (the shape in its kind's color: SetShape)
     edge:SetAllPoints()
-    edge:SetColorTexture(0, 0, 0, 1)
     local texture = icon:CreateTexture(nil, "ARTWORK")
-    texture:SetPoint("TOPLEFT", 1, -1)
-    texture:SetPoint("BOTTOMRIGHT", -1, 1)
     texture:SetTexCoord(CROP_IN, CROP_OUT, CROP_IN, CROP_OUT)
+    if icon.CreateMaskTexture and texture.AddMaskTexture then -- (the art cut to the shape, inside its edge)
+        texture:SetAllPoints()
+        local mask = icon:CreateMaskTexture()
+        mask:SetAllPoints()
+        texture:AddMaskTexture(mask)
+        icon.mask = mask
+    else
+        texture:SetPoint("TOPLEFT", 1, -1)
+        texture:SetPoint("BOTTOMRIGHT", -1, 1)
+    end
     -- (L: icons "superbright") the art as Blizzard draws it: no added copy
     -- in ADD blend on top (that lifted it to 135% and burned the colors).
     local cooldown = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
@@ -170,9 +204,13 @@ local function NewIcon(parent)
     cooldown:SetSwipeColor(0, 0, 0, 0.15) -- (L: a darker shade hid which spell it is)
     cooldown.noCooldownCount = true -- (OmniCC: the icon has its own timer)
     cooldown:SetFrameLevel(icon:GetFrameLevel() + 1)
-    local glow = NewGlow(icon, texture, 1, 1, 1, 0.7, 3, true, true)
+    local glow = CreateFrame("Frame", nil, icon) -- (a soft glow inside the shape's edge)
+    glow:SetAllPoints()
     glow:SetFrameLevel(icon:GetFrameLevel() + 2)
-    glow:Hide() -- (made white: hidden until ShowIcon gives it a type's color)
+    glow.texture = glow:CreateTexture(nil, "OVERLAY")
+    glow.texture:SetAllPoints()
+    glow.SetGlowColor = SetGlowColor
+    glow:Hide() -- (until ShowIcon gives it a color)
     -- The numbers over the swipe and the glow.
     local overlay = CreateFrame("Frame", nil, icon)
     overlay:SetAllPoints()
@@ -196,7 +234,8 @@ local function NewIcon(parent)
     alpha:SetDuration(0.2)
     alpha:SetSmoothing("OUT")
     icon.texture, icon.cooldown, icon.glow, icon.timer, icon.count, icon.fade = texture, cooldown, glow, timer, count, fade
-    icon.edge = edge
+    icon.edge, icon.glowTexture = edge, glow.texture
+    SetShape(icon, "square")
     icon.isBar = false
     icon:Hide()
     return icon
@@ -246,8 +285,14 @@ local function ShowIcon(icon, aura)
     -- (L: tell the kinds apart) its 1 px edge in the kind's color (red crowd
     -- control, green consumable, orange engineering), black if none. The
     -- art stays in full color (L).
-    local edge = aura.edge
-    if edge then icon.edge:SetColorTexture(edge[1], edge[2], edge[3], 1) else icon.edge:SetColorTexture(0, 0, 0, 1) end
+    local look = LOOKS[aura.look or ""]
+    if look then
+        SetShape(icon, look[1])
+        icon.edge:SetVertexColor(look[2], look[3], look[4], 1)
+    else
+        SetShape(icon, "square")
+        icon.edge:SetVertexColor(0, 0, 0, 1)
+    end
     icon.count:SetText(aura.count and aura.count > 1 and aura.count or "")
     local color = TYPE_COLORS[aura.kind or ""]
     if color then icon.glow:SetGlowColor(color[1], color[2], color[3], 0.7) end
@@ -556,7 +601,6 @@ end
 local STRIP_PAD, SEPARATOR = 2, 5 -- (the separator line sits in the middle of its gap)
 local STRIP_START = ICON_GAP + STRIP_PAD -- (the first icon: the backing keeps a gap from the bar)
 local MAX_ACTIVE, MAX_WAITING, MAX_WAIT_COOLDOWNS, MAX_ROW = 4, 8, 5, 4
-local CC_EDGE = { 0.9, 0.12, 0.12 }
 local none = {}
 local hot, waiting = {}, {}
 
@@ -646,7 +690,7 @@ local function Layout(slot)
     wipe(hot)
     wipe(waiting)
     if data and data.ccIcon then
-        data.ccIcon.edge, data.ccIcon.tip = CC_EDGE, "Crowd control"
+        data.ccIcon.look, data.ccIcon.tip = "CC", "Crowd control"
         hot[#hot + 1] = data.ccIcon
     end
     for _, cd in ipairs(cdActive) do hot[#hot + 1] = cd end
@@ -676,9 +720,9 @@ local function Layout(slot)
             icon:SetPoint("LEFT", slot.cell, "RIGHT", x, 0)
         end
         ShowIcon(icon, aura)
-        local edge = aura.edge
-        if emphasized and edge and not TYPE_COLORS[aura.kind or ""] then -- (a soft glow in its kind's color; a dispel type keeps its own)
-            icon.glow:SetGlowColor(edge[1], edge[2], edge[3], 0.6) -- (soft: not a hard colored box)
+        local look = LOOKS[aura.look or ""]
+        if emphasized and look and not TYPE_COLORS[aura.kind or ""] then -- (a soft glow in its kind's color; a dispel type keeps its own)
+            icon.glow:SetGlowColor(look[2], look[3], look[4], 0.6) -- (soft: not a hard colored box)
             icon.glow:Show()
         end
         return x + iconSize + 1
@@ -745,8 +789,8 @@ local function Show(slot, debuffs, buffs, cc, ccIcon)
     if not (slot.auras or #debuffs > 0 or #buffs > 0 or cc or ccIcon) then return end
     local parts = Parts(slot)
     if not parts.styled then StyleAuras(slot) end
-    for _, aura in ipairs(buffs) do aura.tip = "Buff" end
-    for _, aura in ipairs(debuffs) do aura.tip = "Debuff" end
+    for _, aura in ipairs(buffs) do aura.tip, aura.look = "Buff", "BUFF" end
+    for _, aura in ipairs(debuffs) do aura.tip, aura.look = "Debuff", "DEBUFF" end
     slot.auraData = { debuffs = debuffs, buffs = buffs, ccIcon = ccIcon }
     Layout(slot)
     if cc then ShowCrowdControlBar(slot, parts.ccBar, cc) else HideCrowdControlBar(parts.ccBar) end
