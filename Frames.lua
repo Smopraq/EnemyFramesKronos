@@ -475,7 +475,7 @@ end
 -- under the bar): the spell's name left, the seconds right.
 local function PlaceTwoLines(text, who, timer, height)
     local bar = text:GetParent()
-    local two = height >= 18
+    local two = height >= 14 -- (L: both lines also on a short bar, Compact's 18 px: the fonts fit, ApplyStyle)
     text:ClearAllPoints()
     who:ClearAllPoints()
     timer:ClearAllPoints()
@@ -817,6 +817,15 @@ local function ApplyStyle(slot)
     ApplyFont(slot.cast.who, GameFontHighlightSmall, true)
     local file, size = slot.cast.who:GetFont()
     slot.cast.who:SetFont(file, math.max(8, size - 1), "OUTLINE")
+    -- A cast bar as tall as the bar holds two lines (PlaceTwoLines): the
+    -- name and the spell's each fit in half of it.
+    if ns.db.castPosition ~= "BELOW" and ns.db.style ~= "TOT" then
+        local cap = math.max(7, math.floor((ns.db.barHeight - 2) / 2))
+        for _, text in ipairs({ slot.cast.text, slot.cast.who }) do
+            local file, size = text:GetFont()
+            if size > cap then text:SetFont(file, cap, "OUTLINE") end
+        end
+    end
     for _, text in ipairs({ slot.info, slot.hp }) do
         ApplyFont(text, GameFontHighlightSmall, true)
         local file, size, flags = text:GetFont()
