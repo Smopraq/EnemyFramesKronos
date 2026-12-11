@@ -7,7 +7,13 @@
 -- read at most once a second, and rows only change when a name joins or
 -- leaves. A name counts once the scoreboard showed it on two reads in a row
 -- (the game has looked it up by then, so the proxy sends its real class).
--- An enemy: on the scoreboard, not you, not in your raid.
+-- An enemy: on the scoreboard with the other faction, not in your group,
+-- and never seen as friendly (target or mouseover).
+--
+-- The faction field comes from the proxy (jimsproxy BattleGroundHandler):
+-- 1.12 sends GUIDs only, the proxy adds race/class/faction from its player
+-- cache. A player it hasn't cached yet comes through as a Horde Human
+-- Warrior, which can't exist: such a line is skipped until it's real.
 
 local _, ns = ...
 
@@ -21,6 +27,9 @@ local enemies = {} -- names, in the order they joined
 local isEnemy = {} -- isEnemy[name] = class token, or false when unknown
 local seenOnce = {} -- names on the last read, not yet confirmed
 local friends, friendCount = {}, 0
+local friendly = {} -- friendly[name]: seen as friendly on a unit; never an enemy
+local HUMAN = C_CreatureInfo and C_CreatureInfo.GetRaceInfo and C_CreatureInfo.GetRaceInfo(1)
+HUMAN = HUMAN and HUMAN.raceName or "Human"
 local rows, spare = {}, {} -- rows[name]: its stand-in; spare: unused ones
 local ticker, readPending, lastRead = nil, false, -READ_GAP
 
@@ -133,15 +142,33 @@ end
 
 local function Read()
     readPending, lastRead = false, GetTime()
-    if not inBG or friendCount == 0 then return end -- (no raid yet: friend and foe can't be told apart)
+    if not inBG then return end
     local me, unknown = UnitName("player"), UNKNOWNOBJECT
+    local count = GetNumBattlefieldScores()
+    -- My faction as the scoreboard writes it (0 Horde, 1 Alliance): from my
+    -- own line, else from the game.
+    local mine
+    for i = 1, count do
+        local name, _, _, _, _, faction = GetBattlefieldScore(i)
+        if Plain(name) == me then mine = faction break end
+    end
+    if mine ~= 0 and mine ~= 1 then
+        local group = UnitFactionGroup("player")
+        mine = group == "Horde" and 0 or group == "Alliance" and 1 or nil
+    end
+    if not mine then return end
     local now, order = {}, {}
-    for i = 1, GetNumBattlefieldScores() do
-        local name, _, _, _, _, _, _, _, _, class = GetBattlefieldScore(i)
+    for i = 1, count do
+        local name, _, _, _, _, faction, _, race, _, class = GetBattlefieldScore(i)
         name = Plain(name)
-        if name and name ~= "" and name ~= unknown and name ~= me and not friends[name] then
-            now[name] = class and RAID_CLASS_COLORS[class] and class or false
-            order[#order + 1] = name
+        if name and name ~= "" and name ~= unknown and name ~= me and not friends[name] and not friendly[name] then
+            local uncached = faction == 0 and race == HUMAN and class == "WARRIOR"
+            if uncached then
+                if isEnemy[name] ~= nil then now[name] = isEnemy[name] end -- (keep a known enemy)
+            elseif (faction == 0 or faction == 1) and faction ~= mine then
+                now[name] = class and RAID_CLASS_COLORS[class] and class or false
+                order[#order + 1] = name
+            end
         end
     end
     local changed = false
@@ -184,6 +211,27 @@ local function Request()
     RequestBattlefieldScoreData()
 end
 
+local function Drop(name)
+    for i = #enemies, 1, -1 do
+        if enemies[i] == name then
+            table.remove(enemies, i)
+            isEnemy[name] = nil
+            Release(name)
+            return true
+        end
+    end
+end
+
+-- Target or mouseover on a player who can't be attacked: never an enemy.
+local function CheckUnit(unit)
+    if not UnitIsPlayer(unit) or UnitCanAttack("player", unit) then return end
+    local name = Plain(UnitName(unit))
+    if not name or friendly[name] then return end
+    friendly[name] = true
+    seenOnce[name] = nil
+    if Drop(name) then Refresh() end
+end
+
 -- A raid change: someone counted as an enemy may turn out to be a friend.
 local function OnRoster()
     ReadFriends()
@@ -206,10 +254,12 @@ local function Leave()
     inBG = false
     events:UnregisterEvent("UPDATE_BATTLEFIELD_SCORE")
     events:UnregisterEvent("GROUP_ROSTER_UPDATE")
+    events:UnregisterEvent("PLAYER_TARGET_CHANGED")
+    events:UnregisterEvent("UPDATE_MOUSEOVER_UNIT")
     if ticker then ticker:Cancel() ticker = nil end
     local had = #enemies > 0
     for _, name in ipairs(enemies) do Release(name) end
-    wipe(enemies) wipe(isEnemy) wipe(seenOnce) wipe(friends)
+    wipe(enemies) wipe(isEnemy) wipe(seenOnce) wipe(friends) wipe(friendly)
     friendCount = 0
     if had then Refresh() end
 end
@@ -224,6 +274,8 @@ local function CheckZone()
     inBG = true
     events:RegisterEvent("UPDATE_BATTLEFIELD_SCORE")
     events:RegisterEvent("GROUP_ROSTER_UPDATE")
+    events:RegisterEvent("PLAYER_TARGET_CHANGED")
+    events:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
     ReadFriends()
     ticker = C_Timer.NewTicker(REQUEST_EVERY, Request)
     Request()
@@ -236,6 +288,10 @@ events:SetScript("OnEvent", function(_, event)
         OnScore()
     elseif event == "GROUP_ROSTER_UPDATE" then
         OnRoster()
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        CheckUnit("target")
+    elseif event == "UPDATE_MOUSEOVER_UNIT" then
+        CheckUnit("mouseover")
     else
         CheckZone()
     end
@@ -243,4 +299,5 @@ end)
 
 ns.InRoster, ns.RosterActive, ns.RosterList, ns.ParkRoster, ns.StyleRoster =
     InRoster, RosterActive, RosterList, ParkRoster, StyleRoster
-ns.RosterRows = rows -- (GroupTarget.lua reads it)
+ns.RosterRows = rows
+ns.InBG = function() return inBG end -- (GroupTarget.lua reads it)

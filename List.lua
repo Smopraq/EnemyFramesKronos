@@ -44,6 +44,7 @@ local function IsFighting(unit)
         and (ns.db.showIdle or UnitAffectingCombat(unit) or IsTarget(unit) or (ns.InRoster and ns.InRoster(unit)))
         and not UnitIsTapDenied(unit)
         and not LeftOut(unit)
+        and not (ns.InBG and ns.InBG() and not UnitIsPlayer(unit)) -- (battlegrounds: players only)
 end
 
 local listed = {} -- the slots shown, in the order their enemies joined
