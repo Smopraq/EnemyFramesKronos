@@ -122,18 +122,20 @@ ticker:Hide()
 -- past the usual 8% crop: cut 11% off a side.
 local CROP_IN, CROP_OUT = 0.11, 0.89
 
--- (L: a distinctive color and shape per kind) the icon's shape (media\icon_<shape>:
--- the colored edge; _mask: the art, a ring inside it; _glow: a soft glow
--- inside the ring) and its edge color.
+-- (L: a distinctive shape per kind, no color coding) the icon's shape
+-- (media\icon_<shape>: its thin dark edge; _mask: the art, a ring inside
+-- it; _glow: a soft glow inside the ring) and its legend label.
 local LOOKS = {
-    BUFF = { "hexagon", 1, 0.82, 0.2 }, -- active effects on them (buffs, class skill effects)
-    CONSUME = { "circle", 0.2, 0.85, 0.3 }, -- potions, healthstones, runes
-    ENGI = { "diamond", 1, 0.55, 0.1 }, -- engineering
-    GEAR = { "shield", 0.7, 0.35, 1 }, -- trinkets and gear
-    SKILL = { "square", 0.55, 0.62, 0.7 }, -- class cooldowns
-    CC = { "triangle", 0.9, 0.12, 0.12 }, -- crowd control
-    DEBUFF = { "octagon", 0.1, 0.7, 0.65 }, -- other debuffs
+    BUFF = { "hexagon", "Buff" }, -- active effects on them (buffs, class skill effects)
+    CONSUME = { "circle", "Consumable" }, -- potions, healthstones, runes
+    ENGI = { "diamond", "Engineering" },
+    GEAR = { "shield", "Gear" }, -- trinkets and gear
+    SKILL = { "square", "Cooldown" }, -- class cooldowns
+    CC = { "triangle", "CC" }, -- crowd control
+    DEBUFF = { "octagon", "Debuff" }, -- other debuffs
 }
+local LEGEND = { "BUFF", "CONSUME", "ENGI", "GEAR", "SKILL", "CC", "DEBUFF" }
+local ACTIVE_GLOW = { 1, 0.95, 0.85, 0.45 } -- (an active effect: soft, neutral)
 local SHAPES = "Interface\\AddOns\\EnemyFramesKronos\\media\\icon_"
 local CLAMP = "CLAMPTOBLACKADDITIVE"
 local function SetShape(icon, shape)
@@ -235,6 +237,7 @@ local function NewIcon(parent)
     alpha:SetSmoothing("OUT")
     icon.texture, icon.cooldown, icon.glow, icon.timer, icon.count, icon.fade = texture, cooldown, glow, timer, count, fade
     icon.edge, icon.glowTexture = edge, glow.texture
+    edge:SetVertexColor(0, 0, 0, 1)
     SetShape(icon, "square")
     icon.isBar = false
     icon:Hide()
@@ -286,13 +289,7 @@ local function ShowIcon(icon, aura)
     -- control, green consumable, orange engineering), black if none. The
     -- art stays in full color (L).
     local look = LOOKS[aura.look or ""]
-    if look then
-        SetShape(icon, look[1])
-        icon.edge:SetVertexColor(look[2], look[3], look[4], 1)
-    else
-        SetShape(icon, "square")
-        icon.edge:SetVertexColor(0, 0, 0, 1)
-    end
+    SetShape(icon, look and look[1] or "square")
     icon.count:SetText(aura.count and aura.count > 1 and aura.count or "")
     local color = TYPE_COLORS[aura.kind or ""]
     if color then icon.glow:SetGlowColor(color[1], color[2], color[3], 0.7) end
@@ -720,9 +717,8 @@ local function Layout(slot)
             icon:SetPoint("LEFT", slot.cell, "RIGHT", x, 0)
         end
         ShowIcon(icon, aura)
-        local look = LOOKS[aura.look or ""]
-        if emphasized and look and not TYPE_COLORS[aura.kind or ""] then -- (a soft glow in its kind's color; a dispel type keeps its own)
-            icon.glow:SetGlowColor(look[2], look[3], look[4], 0.6) -- (soft: not a hard colored box)
+        if emphasized and not TYPE_COLORS[aura.kind or ""] then -- (a soft neutral glow; a dispel type keeps its own)
+            icon.glow:SetGlowColor(ACTIVE_GLOW[1], ACTIVE_GLOW[2], ACTIVE_GLOW[3], ACTIVE_GLOW[4])
             icon.glow:Show()
         end
         return x + iconSize + 1
@@ -927,4 +923,39 @@ ns.UpdateAuras, ns.UpdateSlot, ns.StyleAuras = UpdateAuras, UpdateSlot, StyleAur
 ns.ShowSampleAuras, ns.PrintAuras = ShowSampleAuras, PrintAuras
 ns.NewAuraIcon, ns.StyleAuraIcon, ns.ShowAuraIcon, ns.HideAuraIcon = NewIcon, StyleIcon, ShowIcon, HideIcon -- (Cooldowns.lua)
 ns.LayoutIcons = Layout -- (Cooldowns.lua: its lists changed)
+
+-- (L: a shape explanation in config mode) a row of the shapes, each with its
+-- label, under the config bar (Settings.lua): shown and hidden with it.
+function ns.NewShapeLegend(bar)
+    local legend = CreateFrame("Frame", nil, bar)
+    legend:SetPoint("TOP", bar, "BOTTOM", 0, -6)
+    legend:SetHeight(26)
+    local edge = legend:CreateTexture(nil, "BACKGROUND")
+    edge:SetAllPoints()
+    edge:SetColorTexture(0, 0, 0, 1)
+    local fill = legend:CreateTexture(nil, "BORDER")
+    fill:SetPoint("TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", -1, 1)
+    fill:SetColorTexture(0.06, 0.06, 0.08, 0.9)
+    NewGlow(legend, legend, 0, 0, 0, 0.55, 6, true) -- (soft shadow around it)
+    local x = 8
+    for _, key in ipairs(LEGEND) do
+        local file = SHAPES .. LOOKS[key][1]
+        local shape = legend:CreateTexture(nil, "ARTWORK")
+        shape:SetTexture(file)
+        shape:SetVertexColor(0, 0, 0, 1)
+        shape:SetSize(16, 16)
+        shape:SetPoint("LEFT", x, 0)
+        local face = legend:CreateTexture(nil, "ARTWORK", nil, 1)
+        face:SetTexture(file .. "_mask")
+        face:SetVertexColor(0.78, 0.78, 0.8, 1)
+        face:SetAllPoints(shape)
+        local label = legend:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        label:SetPoint("LEFT", shape, "RIGHT", 4, 0)
+        label:SetText(LOOKS[key][2])
+        x = x + 16 + 4 + math.ceil(label:GetStringWidth()) + 12
+    end
+    legend:SetWidth(x - 4)
+    return legend
+end
 ns.PlaceAuras = Layout -- (List.lua: a row moved to the other side, or into one or two lists)

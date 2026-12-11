@@ -1065,6 +1065,7 @@ local function BuildBar()
     Framed(bar, LOOK.panel)
     local shadow = NewGlow(bar, bar, 0, 0, 0, 0.6, 16, true)
     shadow:SetFrameLevel(math.max(0, bar:GetFrameLevel() - 1))
+    if ns.NewShapeLegend then bar.legend = ns.NewShapeLegend(bar) end -- (Auras.lua: what the icon shapes mean)
 
     local title = Text(bar, "GameFontNormal", LOOK.accent, 13)
     title:SetPoint("LEFT", 14, 0)

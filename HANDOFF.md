@@ -363,3 +363,10 @@ New files / TOC changes need a full client restart, not /reload.
 - Inferred, not seen in game: 1.14.2 has CreateMaskTexture/AddMaskTexture and Cooldown:SetSwipeTexture (guarded:
   without masks the art falls back to a square inset 1 px).
 - Checked: luajit -bl Auras.lua, Cooldowns.lua; TGA md5 match on device. Untested in game.
+
+## Shapes only + legend (tag rollback/2026-12-11-29)
+- L: no color coding, just shapes. LOOKS now { shape, legend label }; every icon edge is black (thin dark
+  border). Active effects: soft neutral inner glow (ACTIVE_GLOW); dispel-type glow kept (TYPE_COLORS).
+- Shape legend: ns.NewShapeLegend(bar) in Auras.lua, built by Settings.lua BuildBar as bar.legend, a child of
+  the config bar (under it), so it shows only in config mode. Grey shape silhouettes in a dark edge + label.
+- Checked: luajit -bl Auras.lua, Settings.lua. Untested in game.
