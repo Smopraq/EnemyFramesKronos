@@ -518,6 +518,8 @@ local PAGES = {
             tip = "Dragging the title doesn't move the list." } },
     }, {
         { "header", "Arrangement" },
+        { "slider", { key = "maxBars", label = "Max bars", min = 1, max = 40, step = 1, apply = ApplyListed,
+            tip = "At most this many enemies, the closest ones. Battlegrounds always show every enemy player." } },
         { "slider", { key = "rows", label = "Bars per column", min = 1, max = 10, step = 1,
             tip = "How many bars go down a column before a new column starts." } },
         { "slider", { key = "spacing", label = "Spacing", min = 0, max = 10, step = 1, tip = "The gap between bars." } },

@@ -188,6 +188,16 @@ local function Layout()
     elseif ns.RosterList then
         shown = ns.RosterList(listed) -- (battlegrounds: Roster.lua)
     end
+    -- Outside battlegrounds at most Max bars: the first ones, which out of
+    -- combat are the closest (sorted below). The rest wait, parked.
+    local maxBars = ns.db.maxBars
+    if not ns.testing and not (ns.InBG and ns.InBG()) and #shown > maxBars then
+        local capped = {}
+        for i, slot in ipairs(shown) do
+            if i <= maxBars then capped[i] = slot else Park(slot.cell) end
+        end
+        shown = capped
+    end
     local main, casters, count = shown, {}, nil
     local clicking = ns.clicking and not ns.testing
     if clicking then main, count = ns.ArrangeForClicks(shown) end -- (in combat bars go to their name's spot)
@@ -333,20 +343,16 @@ end
 ---------------------------------------------------------------------------
 -- Out of combat the list is sorted by distance, closest on top, from the
 -- range bands of LibRangeCheck (embedded, copied from RangeDisplay; public
--- domain). Once a second, and not while the mouse is over the list, so a bar
--- doesn't move under a click. In combat the click spots fix the order
+-- domain). Once a second from a timer (nothing per frame), and not while the
+-- mouse is over the list, so a bar doesn't move under a click. With Max bars
+-- this also picks which enemies are shown: the closest ones. In combat the click spots fix the order
 -- (Targeting.lua).
 
 do
     local RC = LibStub and LibStub("LibRangeCheck-2.0", true)
     local SORT_EVERY = 1
-    local nextSort = 0
-    local sorter = CreateFrame("Frame")
-    sorter:SetScript("OnUpdate", function()
+    C_Timer.NewTicker(SORT_EVERY, function()
         if not RC or ns.testing or #listed < 2 or InCombatLockdown() then return end
-        local now = GetTime()
-        if now < nextSort then return end
-        nextSort = now + SORT_EVERY
         if ns.RosterActive and ns.RosterActive() then return end -- (the roster fixes the order)
         if grid:IsMouseOver() then return end
         local keys, place = {}, {}
