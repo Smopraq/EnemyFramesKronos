@@ -306,6 +306,7 @@ local function EndTest()
     ParkSamples()
     wipe(samples)
     if ns.UseProfile then ns.UseProfile(ns.InBG and ns.InBG()) end -- (the frames for where you are)
+    if ns.UseBGScale then ns.UseBGScale(ns.BGKind()) end
     Layout()
     if ns.OnTestToggled then ns.OnTestToggled() end -- (the settings window and the config bar)
 end
@@ -322,6 +323,7 @@ local function StartTest(frozen)
     ns.testing, ns.configuring = true, true
     if ns.UseProfile then ns.UseProfile(state == "BG") end
     if state == "BG" then bgSize = ns.db.bgPreview or bgSize end
+    if ns.UseBGScale then ns.UseBGScale(ns.BGKind(bgSize)) end
     Restart()
     if ticker then ticker:Cancel() end
     ticker = C_Timer.NewTicker(MOVE_SECONDS, function()
@@ -336,6 +338,7 @@ local function SetConfigState(newState, size)
     state = newState
     if ns.UseProfile then ns.UseProfile(state == "BG") end
     bgSize = size or (state == "BG" and ns.db.bgPreview) or bgSize
+    if ns.UseBGScale then ns.UseBGScale(ns.BGKind(bgSize)) end
     Restart()
     if ns.OnTestToggled then ns.OnTestToggled() end
 end

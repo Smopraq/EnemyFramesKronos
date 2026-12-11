@@ -59,12 +59,14 @@ local function StyleStandIn(row, name, class)
     row.dimmed = nil -- (Targeting.lua's Dim sets the name color again)
     row.name:SetText(name)
     row.name:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
-    row.info:SetText(class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class] or "")
+    row.info:SetText("") -- (no class name: the class color says it)
     row.hp:SetText("")
     row.health:SetMinMaxValues(0, 1)
     row.health:SetValue(1)
-    row.health:SetStatusBarColor(0.35, 0.35, 0.38)
-    row.health:SetAlpha(ns.FADED or 0.4)
+    -- The bar in the class color, dimmed (with Bar color Class colors).
+    local onBar = color and ns.db.barColor == "CLASS"
+    row.health:SetStatusBarColor(onBar and color.r or 0.35, onBar and color.g or 0.35, onBar and color.b or 0.38)
+    row.health:SetAlpha(onBar and 0.55 or (ns.FADED or 0.4))
     row.aggro:SetAlpha(0) -- (no aggro mark: nothing is known about a player out of sight)
     row.cell:SetAlpha(0.6) -- not visible now
     row.top:SetAlpha(0.75) -- (the text ignores the cell's alpha)
@@ -333,7 +335,10 @@ local function CheckZone()
     events:RegisterEvent("PLAYER_TARGET_CHANGED")
     events:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
     ReadFriends()
-    if ns.UseProfile and not ns.configuring then ns.UseProfile(true) end -- (the battleground's frames)
+    if ns.UseProfile and not ns.configuring then
+        ns.UseProfile(true) -- (the battleground's frames)
+        if ns.UseBGScale then ns.UseBGScale(ns.BGKind()) end -- (and this battleground's size)
+    end
     ticker = C_Timer.NewTicker(REQUEST_EVERY, Request)
     Request()
 end

@@ -967,6 +967,8 @@ local function InfoText(level, classification, creatureType, className, class, i
     end
     if creatureType and not isPlayer then parts[#parts + 1] = "|cffa8a8a8" .. creatureType .. "|r" end
     local color = class and RAID_CLASS_COLORS[class]
+    -- Battleground frames: no class name; the class color says it (L).
+    if ns.bgProfile and isPlayer then color = nil end
     if className and color and (isPlayer or class ~= "WARRIOR") then
         parts[#parts + 1] = ("|cff%s%s|r"):format(Hex(color), className)
     end
