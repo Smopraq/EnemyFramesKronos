@@ -322,3 +322,26 @@ New files / TOC changes need a full client restart, not /reload.
   Cooldown icons are made lazily. ns.PlaceCooldowns = UpdateCooldowns (List.lua on side change).
 - Config mode wheel: Test.lua "wheel" frame under the grid (320 px margins) catches the wheel in gaps and
   over strips; shown only in config mode.
+
+## Active right / waiting left (2026-12-11, thread "Re-sort icons by active vs cooldown", L said go)
+- One placer for every icon beside a bar: Auras.lua Layout (ns.LayoutIcons, also ns.PlaceAuras). One icon pool
+  per slot (slot.auras.icons, made lazily), holder ignores the row's alpha. Auras Show stores slot.auraData
+  (debuffs, buffs, ccIcon); Cooldowns Show stores slot.cdActive / slot.cdWait (sorted soonest) and calls Layout.
+  Removed: ns.ShiftAuras, ns.CooldownRoom, ns.PlaceSideStrip, ns.STRIP_START, cooldown holder/Room/Anchor.
+- One list (WSG/AB/world): bar's right (outer, strip) = active: non-breakable CC icon (red), running effects
+  (consumable green, engineering orange, gear purple, class skill in the highlight color), dispellable buffs;
+  ending soonest nearest the bar, max 4, size round(icon*1.18) capped at barHeight+spacing, soft glow in the
+  edge color (a dispel type keeps its own glow). Left (sideStrip) = cooldowns (max 5, soonest nearest),
+  separator, debuffs; max 8 total.
+- Two lists (AV): one row on the outer side, max 4: active first, then only PvP trinket (TRINKETS) and
+  CONSUME cooldowns. Cut in AV: debuffs, buffs, engineering/gear/class cooldowns.
+- Cooldowns.lua: EFFECTS (class skill effect seconds, highest rank, 1.12.1 Spell.dbc), GEAR (on-use trinket /
+  gear auras: { cooldown from jimsproxy ItemEffect CSV, effect from Spell.dbc, engineering }). Same-name checks
+  are in the comment. A buff cast on another hostile player (BoP, Power Infusion, ...) puts the effect on that
+  player's list ("effect <name>" entry) and the cooldown on the caster's.
+- Tooltips: every icon is mouse-enabled (beside the bar, never over it): name, dispel type, kind label
+  (Crowd control / Buff / Debuff / Consumable / Engineering / Gear / Skill), time left or "Ready in".
+  Read once on enter. In config mode the icon forwards the wheel to ns.WheelScale.
+- Config samples: Evasion, Ice Block, Divine Shield, Earthstrike, Kiss of the Spider show as active.
+- Checked: luajit -bl on all 21 TOC files (cloud container LuaJIT 2.1); stubbed harness for one list, AV
+  left/right, BoP on another player, Evasion effect then cooldown. Untested in game.

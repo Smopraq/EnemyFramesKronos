@@ -1,8 +1,9 @@
 local _, ns = ...
 
--- Enemy cooldowns (L): big timer icons right of an enemy player's bar
--- (left of it in a mirrored list) for the important spells and trinkets
--- they used. Event driven: one combat log listener, one timer per cooldown
+-- Enemy cooldowns (L): timer icons beside an enemy player's bar for the
+-- important spells, consumables and gear they used; while an effect of one
+-- lasts, it shows on the active side (Auras.lua Layout places them).
+-- Event driven: one combat log listener, one timer per cooldown or effect
 -- for its end; the icons' numbers run on Auras.lua's shared ticker.
 --
 -- How it knows: the 1.12.1 server sends every cast that isn't triggered
@@ -13,11 +14,8 @@ local _, ns = ...
 -- players (LibClassicCasterino reads the name for that), so spells are
 -- matched by name, in your client's language (GetSpellInfo of the IDs).
 
-local NewIcon, StyleIcon, ShowIcon, HideIcon = ns.NewAuraIcon, ns.StyleAuraIcon, ns.ShowAuraIcon, ns.HideAuraIcon
-local IconSize, STRIP_START = ns.IconSize, ns.STRIP_START -- (STRIP_START: the first icon in the strip beside the bar, Auras.lua)
-if not (NewIcon and IconSize and STRIP_START) then return end -- (a file before this one didn't load)
+if not ns.LayoutIcons then return end -- (Auras.lua, which places the icons, didn't load)
 
-local MAX_COOLDOWNS = 4 -- icons on one side of a bar, the soonest back first
 local PLAYER = COMBATLOG_OBJECT_TYPE_PLAYER or 0x400
 local HOSTILE = COMBATLOG_OBJECT_REACTION_HOSTILE or 0x40
 local band, GetTime = bit.band, GetTime
@@ -128,6 +126,110 @@ local SPELLS = {
     [13120] = { 600 }, -- Net-o-Matic
 }
 local RESETS = { [14185] = "ROGUE", [12472] = "FROST" } -- Preparation, Cold Snap
+local TRINKETS = { [5579] = true, [23273] = true, [23274] = true, [23276] = true, [23277] = true } -- (AV keeps their cooldowns: L)
+
+-- (L: active skills emphasized) how long a skill's effect stays on, in
+-- seconds: the 1.12.1 Spell.dbc duration of its highest rank (Divine Shield
+-- rank 2, Blessing of Protection rank 3, Divine Protection rank 2; the
+-- Berserking racial's buff is spell 26635). While it lasts, the icon is on
+-- the active side; then it shows its cooldown. Cast on another enemy
+-- player (Blessing of Protection, Power Infusion, ...), the effect shows on
+-- that player's frame and the cooldown on the caster's.
+local EFFECTS = {
+    [1719] = 15, -- Recklessness
+    [871] = 10, -- Shield Wall
+    [20230] = 15, -- Retaliation
+    [12328] = 30, -- Death Wish
+    [18499] = 10, -- Berserker Rage
+    [5277] = 15, -- Evasion
+    [2983] = 15, -- Sprint
+    [13750] = 15, -- Adrenaline Rush
+    [13877] = 15, -- Blade Flurry
+    [11958] = 10, -- Ice Block
+    [12042] = 15, -- Arcane Power
+    [10060] = 15, -- Power Infusion
+    [22812] = 15, -- Barkskin
+    [29166] = 20, -- Innervate
+    [1850] = 15, -- Dash
+    [22842] = 10, -- Frenzied Regeneration
+    [19263] = 10, -- Deterrence
+    [19574] = 18, -- Bestial Wrath
+    [3045] = 15, -- Rapid Fire
+    [642] = 12, -- Divine Shield
+    [1022] = 10, -- Blessing of Protection
+    [1044] = 10, -- Blessing of Freedom
+    [498] = 8, -- Divine Protection
+    [7744] = 5, -- Will of the Forsaken
+    [20594] = 8, -- Stoneform
+    [20600] = 20, -- Perception
+    [20554] = 10, -- Berserking
+    [20572] = 25, -- Blood Fury
+}
+
+-- (L) on-use auras of trinkets and gear: spell ID = { cooldown, effect
+-- seconds, engineering }. Cooldowns: the item's (jimsproxy CSV
+-- ItemEffect1/2.csv, CoolDownMSec or CategoryCoolDownMSec, on-use effects);
+-- effects: the 1.12.1 Spell.dbc duration. Same-name spells checked in
+-- Spell.dbc: most names are the item's alone (Damage Absorb: the four
+-- ranks of Defiler's Talisman / Talisman of Arathor; the other Jom Gabbar,
+-- Unstable Power, Restless Strength, Brittle Armor, Mercurial Shield,
+-- Persistent Shield and Ascendance spells are their triggered stacks). The
+-- rocket boots' and dragonlings' names are also their crafting spells.
+-- Left out for a shared name: Fearless, Cloak of Fire, Goblin Dragon Gun,
+-- Slow Fall, Speed (the Swiftness Potion).
+local GEAR = {
+    [23506] = { 1800, 20 }, -- Aura of Protection (Arena Grand Master)
+    [26480] = { 180, 30 }, -- Badge of the Swarmguard
+    [23991] = { 180, 15 }, -- Damage Absorb (Defiler's Talisman, Talisman of Arathor)
+    [24352] = { 120, 20 }, -- Devilsaur Fury (Devilsaur Eye)
+    [24427] = { 360, 60 }, -- Diamond Flask
+    [25891] = { 120, 20 }, -- Earthstrike
+    [28773] = { 120, 20 }, -- Glyph of Deflection
+    [28866] = { 120, 15 }, -- Kiss of the Spider
+    [29602] = { 120, 20 }, -- Jom Gabbar
+    [23723] = { 300, 20 }, -- Mind Quickening (Mind Quickening Gem)
+    [24658] = { 120, 20 }, -- Unstable Power (Zandalarian Hero Charm)
+    [24574] = { 120, 20 }, -- Brittle Armor (Zandalarian Hero Badge)
+    [24661] = { 120, 20 }, -- Restless Strength (Zandalarian Hero Medallion)
+    [23271] = { 90, 15 }, -- Ephemeral Power (Talisman of Ephemeral Power)
+    [28200] = { 60, 20 }, -- Ascendance (Talisman of Ascendance)
+    [15646] = { 900, 10 }, -- Burst of Knowledge
+    [26400] = { 180, 20 }, -- Arcane Shroud (Fetish of the Sand Reaver)
+    [26463] = { 180, 60 }, -- Mercurial Shield (Petrified Scarab)
+    [26467] = { 180, 30 }, -- Persistent Shield (Scarab Brooch)
+    [15604] = { 900, 10 }, -- Second Wind
+    [28777] = { 120, 20 }, -- Slayer's Crest
+    [21956] = { 1800, 10 }, -- Physical Protection (Mark of Resolution)
+    [27675] = { 75, 15 }, -- Chromatic Infusion (Draconic Infused Emblem)
+    [28862] = { 120, 20 }, -- The Eye of Diminution
+    [23724] = { 300, 20 }, -- Metamorphosis Rune (Rune of Metamorphosis)
+    [23734] = { 300, 20 }, -- Nature Aligned (Natural Alignment Crystal)
+    [23733] = { 300, 20 }, -- Blinding Light (Scrolls of Blinding Light)
+    [24499] = { 180, 20 }, -- Energized Shield (Wushoolay's Charm of Spirits)
+    [24542] = { 180, 15 }, -- Nimble Healing Touch (Wushoolay's Charm of Nature)
+    [24498] = { 180, 15 }, -- Brilliant Light (Gri'lek's Charm of Valor)
+    [24389] = { 180, 60 }, -- Chaos Fire (Fire Ruby)
+    [23721] = { 120, 10 }, -- Arcane Infused (Arcane Infused Gem)
+    [23780] = { 300, 20 }, -- Aegis of Preservation
+    [24998] = { 90, 15 }, -- Healing of the Ages (Hibernation Crystal)
+    [24354] = { 120, 20 }, -- Prayer Beads Blessing (Blessed Prayer Beads)
+    [9774] = { 1800, 5 }, -- Immune Root (Spider Belt, Ornate Mithril Boots)
+    [9175] = { 3600, 15 }, -- Running Speed (Swift Boots)
+    [5024] = { 300, 10 }, -- Flee (Skull of Impending Doom)
+    [128] = { 180, 60 }, -- Spellstone
+    [17729] = { 180, 60 }, -- Greater Spellstone
+    [17730] = { 180, 60 }, -- Major Spellstone
+    -- Engineering
+    [4079] = { 3600, 10, true }, -- Cloaking (Gnomish Cloaking Device)
+    [23131] = { 300, 5, true }, -- Frost Reflector (Gyrofreeze Ice Reflector)
+    [23097] = { 300, 5, true }, -- Fire Reflector (Hyper-Radiant Flame Reflector)
+    [23132] = { 300, 5, true }, -- Shadow Reflector (Ultra-Flash Shadow Reflector)
+    [13141] = { 1800, 20, true }, -- Gnomish Rocket Boots
+    [8892] = { 300, 20, true }, -- Goblin Rocket Boots
+    [19804] = { 1200, 60, true }, -- Arcanite Dragonling
+    [12749] = { 1200, 60, true }, -- Mithril Mechanical Dragonling
+    [4073] = { 1200, 60, true }, -- Mechanical Dragonling
+}
 
 -- Potions, healthstones / runes and explosives: each group shares one
 -- cooldown, so one icon per group shows the last one used. Item cooldown
@@ -197,7 +299,15 @@ for id, spell in pairs(SPELLS) do
     local name, _, icon = GetSpellInfo(id)
     if name then
         byName[name] = { id = id, name = name, seconds = spell[1], group = spell[2], icon = icon,
-            key = type(spell[2]) == "number" and spell[2] or name, kind = ENGINEERING[id] and "ENGI" or "MAJOR" }
+            key = type(spell[2]) == "number" and spell[2] or name, kind = ENGINEERING[id] and "ENGI" or "MAJOR",
+            buff = EFFECTS[id], trinket = TRINKETS[id] }
+    end
+end
+for id, gear in pairs(GEAR) do
+    local name, _, icon = GetSpellInfo(id)
+    if name then
+        byName[name] = { id = id, name = name, seconds = gear[1], icon = icon, key = name, buff = gear[2],
+            kind = gear[3] and "ENGI" or "GEAR" }
     end
 end
 for id, item in pairs(ITEMS) do
@@ -218,108 +328,48 @@ local function Prune(list, now)
 end
 
 ---------------------------------------------------------------------------
--- Icons
+-- Icons (placed by Auras.lua's Layout, with the debuffs)
 ---------------------------------------------------------------------------
 
-local function Parts(slot)
-    local parts = slot.cooldowns
-    if parts then return parts end
-    local holder = CreateFrame("Frame", nil, slot.cell)
-    holder:SetAllPoints(slot.cell)
-    holder:SetFrameLevel(slot.health:GetFrameLevel() + 14) -- (with the auras: above the bar, its glows, text and cast bar)
-    holder:SetIgnoreParentAlpha(true) -- (an out-of-sight row is dimmed; its cooldowns stay bright)
-    parts = { holder = holder, icons = {} } -- (icons made as they're needed: Show)
-    slot.cooldowns = parts
-    return parts
-end
+-- (L: tell the kinds apart) a 1 px edge: consumables green, engineering
+-- orange, gear purple; class cooldowns black. An active effect also glows
+-- in it; a class skill's effect in the highlight color.
+local EDGES = { CONSUME = { 0.2, 0.85, 0.3 }, ENGI = { 1, 0.55, 0.1 }, GEAR = { 0.7, 0.35, 1 } }
+local LABELS = { CONSUME = "Consumable", ENGI = "Engineering", GEAR = "Gear", MAJOR = "Skill" } -- (the tooltip)
+local skillEdge = {}
 
--- The room the icons take beside the bar, which the debuffs (and crowd
--- control's icon in a mirrored list) move past (Auras.lua).
-local function Room(slot) return slot.cooldownRoom or 0 end
-
--- An icon on its side of the bar: rightward, or leftward in a mirrored
--- list (the left one of two BG lists); other: the other side (consumables
--- in one list).
-local function Anchor(slot, icon, x, other)
-    icon:ClearAllPoints()
-    if (slot.mirrored and true or false) ~= other then
-        icon:SetPoint("RIGHT", slot.cell, "LEFT", -x, 0)
-    else
-        icon:SetPoint("LEFT", slot.cell, "RIGHT", x, 0)
-    end
-end
-
-local function SetRoom(slot, room)
-    local old = slot.cooldownRoom or 0
-    if room == old then return end
-    slot.cooldownRoom = room
-    if ns.ShiftAuras then ns.ShiftAuras(slot, room, old) end
-end
-
--- Effects still on the enemy first (a potion's Free Action), then the
--- soonest back.
-local function Order(a, b)
-    if not a.active ~= not b.active then return a.active == true end
-    return a.expiration < b.expiration
-end
-local sorted = {}
--- (L: tell the kinds apart) consumables green, engineering orange: a 1 px
--- edge, and while its effect lasts a soft inner glow too. Class cooldowns
--- keep the black edge.
-local EDGES = { CONSUME = { 0.2, 0.85, 0.3 }, ENGI = { 1, 0.55, 0.1 } }
-local left, right = {}, {}
+local function BySoonest(a, b) return (a.frozen or a.expiration) < (b.frozen or b.expiration) end
 
 -- list: cooldowns as ShowIcon takes them (name, icon, duration, expiration,
--- loop, frozen), plus active (its effect is on the enemy). A cooldown whose
--- effect still lasts is shown by its effect (cd.effect) until that ends.
+-- loop, frozen, kind), plus active (an effect on the enemy). A cooldown
+-- whose effect still lasts shows as that effect (cd.effect) until it ends.
 local function Show(slot, list)
-    wipe(sorted)
     local now = GetTime()
+    local hot, waiting = slot.cdActive, slot.cdWait
+    if not hot then
+        if next(list) == nil then return end
+        hot, waiting = {}, {}
+        slot.cdActive, slot.cdWait = hot, waiting
+    end
+    local had = #hot + #waiting
+    wipe(hot)
+    wipe(waiting)
+    skillEdge[1], skillEdge[2], skillEdge[3] = ns.ColorRGB("highlightColor")
     for _, cd in pairs(list) do
         local effect = cd.effect
-        sorted[#sorted + 1] = effect and effect.expiration > now and effect or cd
-    end
-    if #sorted == 0 and not slot.cooldowns then return end
-    local parts = Parts(slot)
-    table.sort(sorted, Order)
-    -- (L) one list (WSG, AB, the world): consumables and engineering on the
-    -- bar's other side, class cooldowns with the debuffs. Two lists (AV):
-    -- all of them in the strip on the outer side.
-    local split = not (slot.mirrored or slot.rightList)
-    wipe(left)
-    wipe(right)
-    for _, cd in ipairs(sorted) do
-        local side = (split and cd.kind ~= "MAJOR" and cd.kind ~= nil) and left or right
-        if #side < MAX_COOLDOWNS then side[#side + 1] = cd end
-    end
-    local size, icons, used = IconSize(), parts.icons, 0
-    local function Place(cd, index, other)
-        used = used + 1
-        local icon = icons[used]
-        if not icon then
-            icon = NewIcon(parts.holder)
-            icons[used] = icon
-        end
-        if icon.cooldownSize ~= size then
-            StyleIcon(icon, size)
-            icon.cooldownSize = size
-        end
-        Anchor(slot, icon, STRIP_START + (index - 1) * (size + 1), other)
-        cd.edge = EDGES[cd.kind]
-        ShowIcon(icon, cd) -- (no glow unless it's a dispel type)
-        if cd.active and cd.edge then
-            icon.glow:SetGlowColor(cd.edge[1], cd.edge[2], cd.edge[3], 0.9)
-            icon.glow:Show()
+        local shown = effect and effect.expiration > now and effect or cd
+        if shown.active then
+            shown.edge = shown.kind == "MAJOR" and skillEdge or EDGES[shown.kind]
+            shown.tip = LABELS[shown.kind]
+            hot[#hot + 1] = shown
+        else
+            shown.edge, shown.tip = EDGES[shown.kind], "Cooldown"
+            waiting[#waiting + 1] = shown
         end
     end
-    for i, cd in ipairs(right) do Place(cd, i, false) end
-    for i, cd in ipairs(left) do Place(cd, i, true) end
-    for i = used + 1, #icons do
-        if icons[i]:IsShown() then HideIcon(icons[i]) end
-    end
-    if ns.PlaceSideStrip then ns.PlaceSideStrip(slot, #left > 0 and STRIP_START + #left * (size + 1) - 1 or 0) end
-    local count = #right
-    SetRoom(slot, count > 0 and STRIP_START + count * (size + 1) - 1 or 0)
+    if had == 0 and #hot + #waiting == 0 then return end
+    table.sort(waiting, BySoonest)
+    if ns.LayoutIcons then ns.LayoutIcons(slot) end
 end
 
 -- Who a frame shows: a stand-in's name, or its nameplate unit's when
@@ -354,12 +404,19 @@ end
 -- The combat log
 ---------------------------------------------------------------------------
 
-local function Used(player, spell, now)
+local function ListOf(player)
     local list = active[player]
     if not list then
         list = {}
         active[player] = list
     end
+    return list
+end
+
+-- target: the enemy player it was cast on, when that's another one (its
+-- effect shows there).
+local function Used(player, spell, now, target)
+    local list = ListOf(player)
     local finishes = RESETS[spell.id]
     if finishes then
         for key, cd in pairs(list) do
@@ -371,9 +428,16 @@ local function Used(player, spell, now)
     list[spell.key] = cd
     local function Later() Refresh(player) end
     if spell.buff then -- (its effect on them first, glowing; then this cooldown)
-        cd.effect = { name = spell.name, icon = spell.icon, duration = spell.buff,
+        local effect = { name = spell.name, icon = spell.icon, duration = spell.buff,
             expiration = now + spell.buff, active = true, kind = spell.kind }
-        C_Timer.After(spell.buff + 0.05, Later)
+        if target then
+            ListOf(target)["effect " .. spell.name] = effect -- (gone with its end: Prune)
+            C_Timer.After(spell.buff + 0.05, function() Refresh(target) end)
+            Refresh(target)
+        else
+            cd.effect = effect
+            C_Timer.After(spell.buff + 0.05, Later)
+        end
     end
     if spell.own then -- (the item's own, longer cooldown: a second icon)
         list[spell.name] = { name = spell.name, icon = spell.icon, duration = spell.own,
@@ -392,7 +456,7 @@ events:SetScript("OnEvent", function(_, event)
         wipe(active) -- (a new place, new enemies)
         return
     end
-    local _, subevent, _, _, srcName, srcFlags, _, _, _, _, _, spellId, spellName = CombatLogGetCurrentEventInfo()
+    local _, subevent, _, _, srcName, srcFlags, _, _, dstName, dstFlags, _, spellId, spellName = CombatLogGetCurrentEventInfo()
     if subevent ~= "SPELL_CAST_SUCCESS" or not srcName then return end
     if band(srcFlags, PLAYER) == 0 or band(srcFlags, HOSTILE) == 0 then return end
     local spell = byName[spellName]
@@ -401,7 +465,12 @@ events:SetScript("OnEvent", function(_, event)
         spell = name and byName[name]
         if not spell then return end
     end
-    Used(srcName:match("^[^-]+"), spell, GetTime()) -- (without a realm)
+    local player, target = srcName:match("^[^-]+"), nil -- (without a realm)
+    if spell.buff and dstName and dstFlags and band(dstFlags, PLAYER) ~= 0 and band(dstFlags, HOSTILE) ~= 0 then
+        target = dstName:match("^[^-]+")
+        if target == player then target = nil end
+    end
+    Used(player, spell, GetTime(), target)
 end)
 
 ---------------------------------------------------------------------------
@@ -411,14 +480,14 @@ end)
 -- Per class: spell ID, seconds left at the start. Every third sample also
 -- has its PvP trinket on cooldown.
 local SAMPLES = {
-    WARRIOR = { { 20252, 22 }, { 5246, 140 }, { 18499, 9 } },
-    MAGE = { { 2139, 18 }, { 1953, 6 }, { 11958, 240 } },
+    WARRIOR = { { 20252, 22 }, { 5246, 140 }, { 25891, 14, 20, true } },
+    MAGE = { { 2139, 18 }, { 1953, 6 }, { 11958, 7, 10, true } },
     PRIEST = { { 8122, 21 }, { 15487, 33 } },
-    ROGUE = { { 1766, 7 }, { 1856, 190 }, { 2094, 260 } },
+    ROGUE = { { 1766, 7 }, { 1856, 190 }, { 5277, 9, 15, true } },
     DRUID = { { 5211, 41 }, { 22812, 25 } },
-    HUNTER = { { 19503, 12 }, { 19263, 170 } },
+    HUNTER = { { 19503, 12 }, { 19263, 170 }, { 28866, 11, 15, true } },
     WARLOCK = { { 6789, 95 }, { 5484, 28 } },
-    PALADIN = { { 853, 38 }, { 642, 210 } },
+    PALADIN = { { 853, 38 }, { 642, 8, 12, true } },
     SHAMAN = { { 8042, 4 }, { 8177, 11 } },
 }
 local TRINKET = { 23276, 280 }
@@ -436,11 +505,11 @@ local function ShowSampleCooldowns(sample, class, index, still)
         local now = GetTime()
         local function Add(spec) -- { spell ID, seconds left, seconds (from SPELLS if nil), active }
             local name, _, icon = GetSpellInfo(spec[1])
-            local seconds = spec[3] or SPELLS[spec[1]][1]
+            local seconds = spec[3] or (SPELLS[spec[1]] or GEAR[spec[1]])[1]
             local known = name and byName[name]
             list[#list + 1] = { name = name, icon = icon, duration = seconds, expiration = now + spec[2],
                 loop = not still or nil, frozen = still and spec[2] or nil, active = spec[4],
-                kind = known and known.kind or "MAJOR" }
+                kind = known and known.kind or "MAJOR", trinket = known and known.trinket }
         end
         for _, spec in ipairs(specs) do Add(spec) end
         local third = index % 3
@@ -450,5 +519,5 @@ local function ShowSampleCooldowns(sample, class, index, still)
     Show(sample, list)
 end
 
-ns.UpdateCooldowns, ns.CooldownRoom, ns.ShowSampleCooldowns = UpdateCooldowns, Room, ShowSampleCooldowns
+ns.UpdateCooldowns, ns.ShowSampleCooldowns = UpdateCooldowns, ShowSampleCooldowns
 ns.PlaceCooldowns = UpdateCooldowns -- (List.lua: a row moved to the other side, or into one or two lists)
