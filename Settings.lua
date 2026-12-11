@@ -718,6 +718,8 @@ local PAGES = {
         { "dropdown", { key = "bgPreview", label = "Preview team", when = BG, apply = ApplyPreview,
             choices = { { 10, "Warsong Gulch (10)" }, { 15, "Arathi Basin (15)" }, { 40, "Alterac Valley (40)" } },
             tip = "How many made-up enemy players config mode shows." .. BG_TIP } },
+        { "header", "Players in queue" },
+        { "queue", { tip = "How many Alliance and Horde players wait in each battleground's queue, from the server (.qi). Refreshed every 30 seconds while shown, never in a battleground or a fight." } },
     } },
     { "Enemy info", {
         { "header", "On the bar" },
@@ -739,8 +741,31 @@ local PAGES = {
     } },
 }
 
-local MAKERS = { check = NewCheckbox, slider = NewSlider, dropdown = NewDropdown, swatch = NewSwatch }
-local HEIGHTS = { header = 24, check = 22, slider = 40, dropdown = 42, swatch = 22 }
+-- The PvP queue (Queue.lua): one line per battleground, its name and how
+-- many of each faction wait. Asks the server only while shown.
+local QUEUE_LINE = 18
+local function NewQueue(parent, spec)
+    local row = Row(parent, spec, #ns.QUEUE_BGS * QUEUE_LINE)
+    local counts = {}
+    for i, key in ipairs(ns.QUEUE_BGS) do
+        local name = Text(row, "GameFontHighlight", LOOK.text, 12)
+        name:SetPoint("TOPLEFT", 0, -(i - 1) * QUEUE_LINE - 3)
+        name:SetText(ns.QUEUE_NAMES[key])
+        local count = Text(row, "GameFontHighlight", LOOK.text, 12)
+        count:SetPoint("TOPRIGHT", 0, -(i - 1) * QUEUE_LINE - 3)
+        count:SetJustifyH("RIGHT")
+        counts[key] = count
+    end
+    function row:Refresh()
+        for key, count in pairs(counts) do count:SetText(ns.QueueCounts(key)) end
+    end
+    row:SetScript("OnShow", function() ns.QueueWatch(row, function() row:Refresh() end) end)
+    row:SetScript("OnHide", function() ns.QueueWatch(row, nil) end)
+    return row
+end
+
+local MAKERS = { check = NewCheckbox, slider = NewSlider, dropdown = NewDropdown, swatch = NewSwatch, queue = NewQueue }
+local HEIGHTS = { header = 24, check = 22, slider = 40, dropdown = 42, swatch = 22, queue = 3 * QUEUE_LINE }
 local ROW_GAP = 4
 
 -- A page's two columns; returns the page and the keys on it (for Defaults).
@@ -1075,6 +1100,31 @@ local function BuildBar()
     hint:SetText("Drag the bars to move them, scroll to size them")
     bar.hint = hint
     bar.title = title
+
+    -- Battleground state: the PvP queue (Queue.lua) in a slim strip under
+    -- the bar, in the bar's look. Asks the server only while shown.
+    local queue = CreateFrame("Frame", nil, bar)
+    queue:SetHeight(24)
+    queue:SetPoint("TOP", bar, "BOTTOM", 0, -6)
+    queue:Hide()
+    Framed(queue, LOOK.panel)
+    local queueShadow = NewGlow(queue, queue, 0, 0, 0, 0.6, 12, true)
+    queueShadow:SetFrameLevel(math.max(0, queue:GetFrameLevel() - 1))
+    local queueTitle = Text(queue, "GameFontNormal", LOOK.accent, 11)
+    queueTitle:SetPoint("LEFT", 12, 0)
+    queueTitle:SetText("Players in queue")
+    local queueText = Text(queue, "GameFontHighlight", LOOK.text, 11)
+    queueText:SetPoint("LEFT", queueTitle, "RIGHT", 14, 0)
+    local function ShowQueue()
+        queueText:SetText(ns.QueueLine())
+        queue:SetWidth(math.floor(queueTitle:GetStringWidth() + queueText:GetStringWidth()) + 38)
+    end
+    queue:SetScript("OnShow", function()
+        ShowQueue()
+        ns.QueueWatch(queue, ShowQueue)
+    end)
+    queue:SetScript("OnHide", function() ns.QueueWatch(queue, nil) end)
+    bar.queue = queue
 end
 
 -- The Preset button names the preset the settings match.
@@ -1110,6 +1160,7 @@ local function LayoutBar()
         end
     end
     if state == "BG" then x = x + 10 end
+    bar.queue:SetShown(state == "BG")
     PresetLabel()
     Put(bar.preset, 14)
     bar.hint:ClearAllPoints()

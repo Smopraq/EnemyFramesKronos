@@ -85,6 +85,16 @@ rollback/2026-12-11-6 = last state before config mode.
   cooldown room (multi-column world lists may overlap).
 - Not done yet: List.lua's per-frame OnUpdate scripts (rule break, fix later).
 
+## PvP queue info (2026-12-11, thread "Plan PvP queue info display", tag rollback/2026-12-11-17)
+- Queue.lua (TOC after Kronos.lua): sends ".qi wsg", ".qi ab", ".qi av" as WHISPER to yourself,
+  1 s apart, and parses the CHAT_MSG_SYSTEM reply "Queue info for wsg:" / "Players in queue:
+  Alliance: 0, Horde: 7" (format seen by L for wsg only). A chat filter hides those lines for 3 s
+  after each ask. Asks only while a display is shown or you are queued (GetBattlefieldStatus
+  "queued"), never in a BG or in combat, at most every 30 s (one C_Timer chain, no OnUpdate).
+- Shown in: Settings > Battleground tab ("Players in queue", right column), a strip under the
+  config bar in the Battleground state, and a line by the enemy list title while queued.
+- Tested in game: the whisper send path and the wsg reply. Not yet: the build itself, ab/av replies.
+
 ## Older notes (2026-11-23)
 
 ## Next step (agreed with L)
@@ -187,6 +197,7 @@ target style, Beta options.
   (testing / groupCombatOnly), or "hide" (not Active).
 
 ## Hard limits found on 1.14.2 + Kronos (all tested, don't retry)
+- SendChatMessage(..., "SAY") from a timer (no click) is ADDON_ACTION_BLOCKED; WHISPER works.
 - The client refuses nameplate unit tokens for targeting: a macro
   `/target nameplate1` does nothing; secure buttons with unit=nameplateN
   don't target. Macro conditions don't know them either:

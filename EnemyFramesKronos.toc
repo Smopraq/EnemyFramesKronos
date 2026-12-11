@@ -24,5 +24,6 @@ Targeting.lua
 Roster.lua
 GroupTarget.lua
 Kronos.lua
+Queue.lua
 Settings.lua
 EnemyFrames.lua
