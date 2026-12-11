@@ -277,6 +277,8 @@ New files / TOC changes need a full client restart, not /reload.
 - Same-name check (rule 18): "Speed" and "Restoration" are also the BG power-ups, but those are cast
   by the game object (vmangos GameObject.cpp trap CastSpell), so the player-source filter skips them.
   "Speed" is also the Nifty Stopwatch trinket's spell: a stopwatch use shows as a Swiftness Potion.
+- Look (L: icons were too dark): cooldown icons use a 25% swipe (SWIPE_ALPHA; debuffs keep 60%), and
+  the holder ignores the row's alpha, so out-of-sight rows (cell alpha 0.6) keep bright cooldowns.
 - Config mode samples (ShowSampleCooldowns): every 3rd bar PvP trinket, the next a Free Action Potion
   with green glow, the next a Thorium Grenade cooldown.
 - Checked in a stubbed luajit harness (cloud container): glow phase, switch to cooldown, own cd, samples.

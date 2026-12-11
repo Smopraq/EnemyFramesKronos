@@ -18,6 +18,7 @@ local IconSize, ICON_GAP = ns.IconSize, ns.ICON_GAP
 if not (NewIcon and IconSize) then return end -- (a file before this one didn't load)
 
 local MAX_COOLDOWNS = 4 -- icons beside one bar, the soonest back first
+local SWIPE_ALPHA = 0.25 -- how dark the time-left shade over a cooldown icon is
 local PLAYER = COMBATLOG_OBJECT_TYPE_PLAYER or 0x400
 local HOSTILE = COMBATLOG_OBJECT_REACTION_HOSTILE or 0x40
 local band, GetTime = bit.band, GetTime
@@ -223,8 +224,15 @@ local function Parts(slot)
     local holder = CreateFrame("Frame", nil, slot.cell)
     holder:SetAllPoints(slot.cell)
     holder:SetFrameLevel(slot.health:GetFrameLevel() + 14) -- (with the auras: above the bar, its glows, text and cast bar)
+    holder:SetIgnoreParentAlpha(true) -- (an out-of-sight row is dimmed; its cooldowns stay bright)
     parts = { holder = holder, icons = {} }
-    for i = 1, MAX_COOLDOWNS do parts.icons[i] = NewIcon(holder) end
+    for i = 1, MAX_COOLDOWNS do
+        local icon = NewIcon(holder)
+        -- (L: the debuffs' 60% black swipe made cooldown icons too dark to
+        -- tell apart; a light shade keeps the spell readable)
+        icon.cooldown:SetSwipeColor(0, 0, 0, SWIPE_ALPHA)
+        parts.icons[i] = icon
+    end
     slot.cooldowns = parts
     return parts
 end
