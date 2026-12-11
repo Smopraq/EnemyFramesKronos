@@ -220,7 +220,8 @@ local function NewIcon(parent)
     -- (L: a dark band behind the numbers cut a line across the art) no
     -- band: the numbers stand on the art in a thick black outline.
     local timer = overlay:CreateFontString(nil, "OVERLAY")
-    timer:SetPoint("BOTTOM", 1, 1)
+    timer:SetPoint("BOTTOMLEFT", 1, 1) -- (L: bottom left of the icon)
+    timer:SetJustifyH("LEFT")
     timer:SetShadowOffset(1, -1)
     timer:SetShadowColor(0, 0, 0, 1)
     local count = overlay:CreateFontString(nil, "OVERLAY")

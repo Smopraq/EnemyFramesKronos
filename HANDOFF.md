@@ -372,3 +372,4 @@ New files / TOC changes need a full client restart, not /reload.
   (Framed + shadow, like the queue strip) and places it under the queue strip when that shows, else under the
   bar (queue OnShow/OnHide hooks; was overlapping the queue strip, tag rollback/2026-12-11-30).
 - Checked: luajit -bl Auras.lua, Settings.lua. Untested in game.
+- Icon timer numbers: bottom-left of the icon (L), tag rollback/2026-12-11-31.
