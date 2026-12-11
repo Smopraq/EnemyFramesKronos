@@ -469,22 +469,29 @@ local function NewCastBar(slot)
         grayBackground = grayBackground, grayFill = grayFill, spark = spark, text = text, who = who, timer = timer }
 end
 
--- A bar over the enemy's bar (a cast's, crowd control's): the spell's name,
--- and under it the enemy's, small, so you still know who it is. Too low for
--- two lines (a cast bar under the bar): the spell's name only.
+-- A bar over the enemy's bar (a cast's, crowd control's). (L) The enemy's
+-- name, small, top left, so you still know who it is; the spell's name
+-- bottom right, beside the seconds left. Too low for two lines (a cast bar
+-- under the bar): the spell's name left, the seconds right.
 local function PlaceTwoLines(text, who, timer, height)
     local bar = text:GetParent()
     local two = height >= 18
     text:ClearAllPoints()
     who:ClearAllPoints()
+    timer:ClearAllPoints()
     if two then
-        text:SetPoint("BOTTOMLEFT", bar, "LEFT", 3, 0)
-        who:SetPoint("TOPLEFT", bar, "LEFT", 3, -1)
-        who:SetPoint("RIGHT", timer, "LEFT", -2, 0)
-    else
+        who:SetPoint("TOPLEFT", bar, "TOPLEFT", 3, -2)
+        who:SetPoint("RIGHT", bar, "RIGHT", -3, 0)
+        timer:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -3, 2)
+        text:SetPoint("BOTTOMRIGHT", timer, "BOTTOMLEFT", -4, 0)
         text:SetPoint("LEFT", bar, "LEFT", 3, 0)
+        text:SetJustifyH("RIGHT")
+    else
+        timer:SetPoint("RIGHT", bar, "RIGHT", -3, 0)
+        text:SetPoint("LEFT", bar, "LEFT", 3, 0)
+        text:SetPoint("RIGHT", timer, "LEFT", -2, 0)
+        text:SetJustifyH("LEFT")
     end
-    text:SetPoint("RIGHT", timer, "LEFT", -2, 0)
     who:SetShown(two)
 end
 
@@ -510,7 +517,10 @@ local function SeeThrough(slot)
     local tot = ns.db.style == "TOT"
     slot.backing:SetShown(not tot and not on)
     slot.background:SetShown(not tot and not on)
-    slot.textLayer:SetAlpha(on and 0 or 1)
+    -- (L) a cast over or behind the bar: its own lines name the enemy, so the
+    -- bar's big name makes way (no two names over each other).
+    local over = frame:IsShown() and frame:GetAlpha() > 0 and ns.db.castPosition ~= "BELOW" and not tot
+    slot.textLayer:SetAlpha(over and 0 or 1)
 end
 
 -- The room a cast bar under the bar takes, so the next row starts below it.
@@ -1313,6 +1323,7 @@ local function StartCast(slot, isChannel, text, texture, startTime, endTime, not
     SetShownAlpha(cast.shield, notInterruptible)
     cast.text:SetText(text)
     cast.who:SetText(slot.name:GetText())
+    cast.who:SetTextColor(slot.name:GetTextColor()) -- (its class color, as on the bar)
     if ns.db.castFlash then SetShownAlpha(cast.flash, notInterruptible, true) else cast.flash:SetAlpha(0) end
     if ns.db.castOnlyInterruptible then SetShownAlpha(cast.frame, notInterruptible, true) else cast.frame:SetAlpha(1) end
     cast.frame:Show()
