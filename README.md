@@ -8,6 +8,20 @@ cooldowns, with click-to-target that works in combat.
 
 Version: `1.4.0-kronos.1` (from `EnemyFramesKronos.toc`).
 
+## Screenshots
+
+World frames, Classic preset (test mode):
+
+![World frames, Classic preset](docs/screenshots/world-classic.png)
+
+Battleground frames, Warsong Gulch (10), Classic preset:
+
+![Battleground WSG 10, Classic preset](docs/screenshots/battleground-wsg10-classic.png)
+
+Battleground frames, Warsong Gulch (10), Compact preset:
+
+![Battleground WSG 10, Compact preset](docs/screenshots/battleground-wsg10-compact.png)
+
 ## Features
 
 - **Enemy bars** from enemy nameplates: health, name, level/type/class line, health numbers, the
