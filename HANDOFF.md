@@ -444,4 +444,4 @@ New files / TOC changes need a full client restart, not /reload.
 - B: bgClassColor BAR (new BG_START and the once-migration): class color on the bar, white names.
 - C: Roster.lua StyleStandIn: stand-ins at full strength (bar alpha 1, cell/text alpha 1), class bar; out of sight = no glow, no health number. row.standColor / row.classColor; GroupTarget.lua Unlight/Light use them (no fades). Settings label "Out-of-sight players: Dim" not renamed (Settings.lua was being edited by another thread).
 - D: Test.lua BGSamples: every in-sight player of a casting class casts (WSG 10: Druid + Priest; AB 15: + Mage).
-- LuaJIT syntax check ok. Untested in game.
+- LuaJIT syntax check ok. Tag rollback/2026-12-12-11. Untested in game.
