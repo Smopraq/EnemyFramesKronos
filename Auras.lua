@@ -653,6 +653,9 @@ function Layout(slot)
     if room then big = math.min(big, room) end
     big = math.max(big, size)
     local small = size
+    -- L: every icon on one fixed grid step (the biggest icon + 1), centered in
+    -- its cell, so columns line up across rows and big icons grow in place.
+    local step = big + 1
     local two = (slot.mirrored or slot.rightList) and true or false
     local pain = slot.onMe and not slot.rosterName
     local now = GetTime()
@@ -705,10 +708,11 @@ function Layout(slot)
             icon.styledSize = iconSize
         end
         icon:ClearAllPoints()
+        local at = x + math.floor((big - iconSize) / 2) -- (whole pixels: no blur)
         if leftward then
-            icon:SetPoint("RIGHT", slot.cell, "LEFT", -x, 0)
+            icon:SetPoint("RIGHT", slot.cell, "LEFT", -at, 0)
         else
-            icon:SetPoint("LEFT", slot.cell, "RIGHT", x, 0)
+            icon:SetPoint("LEFT", slot.cell, "RIGHT", at, 0)
         end
         ShowIcon(icon, aura)
         if aura.hot then
@@ -719,7 +723,7 @@ function Layout(slot)
                 icon.glow:Show()
             end
         end
-        return x + iconSize + 1
+        return x + step
     end
     local function SizeOf(aura, isShort)
         if not isShort then return small end

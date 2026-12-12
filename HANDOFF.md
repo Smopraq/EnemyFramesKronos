@@ -409,3 +409,10 @@ New files / TOC changes need a full client restart, not /reload.
 - Ring TGAs: project file efk-shapes/gen3.py (gen2 + _ring output; RINGONLY=1 writes rings only).
 - Checked: luajit -bl on Auras, Settings, Core (cloud container); ArmSweep/StartSweep in a stubbed luajit harness
   (start at 10 s left, loop restart, frozen paused, stale timers ignored). Untested in game.
+
+## Icon grid (2026-12-12, thread "Align aura and cooldown icons", tag rollback/2026-12-12-8)
+- L ("alligning yes"): alignment only, L's sort logic untouched (short/long sides, short-to-long outward, AV one row + ROW_GAP).
+- Auras.lua Layout: every icon takes one fixed grid step = big + 1 (big = the 130% offensive size, capped by the row);
+  each icon sits centered in its cell on whole pixels (x + floor((big - iconSize) / 2)), so columns line up across rows
+  and a big icon grows in place instead of pushing its neighbours. Normal icons now have big - size + 1 px between them.
+- Checked: luajit -bl on all 21 TOC Lua files (LuaJIT 2.1, cloud container). Untested in game.
