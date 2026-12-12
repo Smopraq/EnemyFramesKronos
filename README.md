@@ -1,6 +1,6 @@
 # Enemy Frames (Kronos)
 
-A port of **Enemy Frames 1.4.0** (retail, by Krelock) to the **1.14.2 Classic Era client** (build 42597),
+A port by Smopraq of **Enemy Frames 1.4.0** (retail, by Krelock) to the **1.14.2 Classic Era client** (build 42597),
 for playing on **Kronos** (a 1.12.1 server) through jimsproxy (a HermesProxy fork).
 
 It shows a raid-frame style bar for every enemy you are fighting: health, name, casts, debuffs and
@@ -77,7 +77,8 @@ players, and the AB/AV queue replies have **not been tested in a battleground ye
 
 ## Credits
 
-- **Enemy Frames** (retail) by Krelock: the original addon this is ported from.
+- **Enemy Frames** (retail) by **Krelock**: the original addon this is ported from.
+- **Port to 1.14.2 / Kronos** by **Smopraq** ([github.com/Smopraq](https://github.com/Smopraq)).
 - **LibStub** (public domain) and **CallbackHandler-1.0**.
 - **LibClassicCasterino** and **LibClassicDurations** by d87.
 - **LibRangeCheck-2.0** by mitch0 (public domain).
