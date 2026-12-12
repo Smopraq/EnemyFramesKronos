@@ -663,14 +663,16 @@ end
 -- or SHORT seconds or less left (cooldowns, debuffs); long = the rest.
 -- One list (WSG, AB, the world): short on the bar's right, long on its
 -- left, each with the one that ends soonest nearest the bar. Two lists
--- (AV), L: one row from the bar outward, short, a gap, long; at most
--- MAX_ROW icons, only active ones, PvP trinket and consumable cooldowns.
+-- (AV), L: one row from the bar outward, short, a gap, long, on fixed spots
+-- so every row lines up: ROW_ZONE spots for short, the gap, ROW_ZONE for
+-- long (empty spots stay empty); only active ones, PvP trinket and
+-- consumable cooldowns.
 -- Sizes (L): offensive effects biggest, all others Icon size. While that enemy player targets you, every active icon
 -- but crowd control glows red (L: incoming pain).
 local STRIP_PAD, ROW_GAP = 2, 8 -- (ROW_GAP: AV, between short and long)
 local STRIP_START = ICON_GAP + STRIP_PAD -- (the first icon's gap from the bar)
 local SHORT = 30 -- (L: seconds left that make it urgent)
-local MAX_SHORT, MAX_LONG, MAX_ROW = 6, 6, 4
+local MAX_SHORT, MAX_LONG, ROW_ZONE = 6, 6, 2
 local OFFENSIVE_SCALE = 1.3
 local PAIN_GLOW = { 1, 0.15, 0.1, 0.8 }
 local none = {}
@@ -814,15 +816,15 @@ function Layout(slot)
     end
     local outward = slot.mirrored and true or false
     local x, count = STRIP_START, 0
-    if two then -- one row outward: short, a gap, long
+    if two then -- one row outward on fixed spots: short, a gap, long
         for _, aura in ipairs(short) do
-            if count >= MAX_ROW then break end
+            if count >= ROW_ZONE then break end
             count = count + 1
             x = Place(aura, x, SizeOf(aura, true), outward)
         end
-        if count > 0 and count < MAX_ROW and #long > 0 then x = x - 1 + ROW_GAP end
+        count, x = 0, STRIP_START + ROW_ZONE * step - 1 + ROW_GAP
         for _, aura in ipairs(long) do
-            if count >= MAX_ROW then break end
+            if count >= ROW_ZONE then break end
             count = count + 1
             x = Place(aura, x, small, outward)
         end
