@@ -598,13 +598,18 @@ local function PlaceCastBar(slot)
     cast.timer.behind = behind
     cast.icon:ClearAllPoints()
     if behind then -- (L) in front of the spell's name (its seconds without one)
-        cast.icon:SetSize(height, height)
+        -- (L, 2026-12-12) half the bar's height, the icon file's own dark rim
+        -- cut off, so no black square sits behind the art.
+        local size = math.floor(height / 2 + 0.5)
+        cast.icon:SetSize(size, size)
+        cast.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         if ns.db.castText then
             cast.icon:SetPoint("RIGHT", cast.text, "LEFT", -2, 0)
         else
             cast.icon:SetPoint("RIGHT", cast.timer, "LEFT", -3, 0)
         end
     else
+        cast.icon:SetTexCoord(0, 1, 0, 1)
         cast.icon:SetPoint("TOPLEFT", frame)
         cast.icon:SetPoint("BOTTOMLEFT", frame)
         cast.icon:SetWidth(height)
@@ -627,7 +632,7 @@ local function FitCastText(cast)
     local text = cast.text
     if not cast.timer.behind or not cast.timer.slot then return end
     text:SetWidth(0) -- (as wide as its words again)
-    local room = cast.front:GetWidth() - 3 - cast.timer.slot - 3 - 3 - cast.frame:GetHeight() - 2 - 3
+    local room = cast.front:GetWidth() - 3 - cast.timer.slot - 3 - 3 - cast.icon:GetWidth() - 2 - 3
     if room > 0 and text:GetStringWidth() > room then text:SetWidth(room) end
 end
 
