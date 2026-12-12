@@ -602,14 +602,13 @@ end
 -- left, each with the one that ends soonest nearest the bar. Two lists
 -- (AV), L: one row from the bar outward, short, a gap, long; at most
 -- MAX_ROW icons, only active ones, PvP trinket and consumable cooldowns.
--- Sizes (L): offensive effects biggest, other short ones Icon size, long
--- ones smaller. While that enemy player targets you, every active icon
+-- Sizes (L): offensive effects biggest, all others Icon size. While that enemy player targets you, every active icon
 -- but crowd control glows red (L: incoming pain).
 local STRIP_PAD, ROW_GAP = 2, 8 -- (ROW_GAP: AV, between short and long)
 local STRIP_START = ICON_GAP + STRIP_PAD -- (the first icon's gap from the bar)
 local SHORT = 30 -- (L: seconds left that make it urgent)
 local MAX_SHORT, MAX_LONG, MAX_ROW = 6, 6, 4
-local OFFENSIVE_SCALE, LONG_SCALE = 1.3, 0.8
+local OFFENSIVE_SCALE = 1.3
 local PAIN_GLOW = { 1, 0.15, 0.1, 0.8 }
 local none = {}
 local short, long = {}, {}
@@ -652,12 +651,12 @@ function Layout(slot)
     if not (slot.auras or data or #cdActive > 0 or #cdWait > 0) then return end
     local parts = Parts(slot)
     local size = IconSize()
-    -- Offensive effects bigger, long ones smaller, all within the row.
+    -- Offensive effects bigger, within the row; long ones Icon size (L: no shrinking).
     local room = ns.db.style ~= "TOT" and ns.db.barHeight + ns.db.spacing or nil
     local big = math.floor(size * OFFENSIVE_SCALE + 0.5)
     if room then big = math.min(big, room) end
     big = math.max(big, size)
-    local small = math.max(1, math.floor(size * LONG_SCALE + 0.5))
+    local small = size
     local two = (slot.mirrored or slot.rightList) and true or false
     local pain = slot.onMe and not slot.rosterName
     local now = GetTime()

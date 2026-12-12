@@ -395,7 +395,7 @@ New files / TOC changes need a full client restart, not /reload.
   (cooldowns, debuffs, no end = long). One list: short on the bar's right (outer), long on its left, soonest nearest the bar,
   max 6 each (MAX_SHORT/MAX_LONG). Two lists (AV): one row outward: short, 8 px gap (ROW_GAP), long; max 4 (MAX_ROW), contents as before
   (active + PvP trinket + CONSUME cooldowns). A long icon turns short by one C_Timer per frame (WatchCrossing, slot.crossAt); no OnUpdate.
-- Sizes: offensive active effects 130% (capped at bar height + spacing), other short Icon size, long 80%.
+- Sizes: offensive active effects 130% (capped at bar height + spacing), all others Icon size (long 80% removed, L, tag rollback/2026-12-12-3).
   Cooldowns.lua OFFENSIVE (spell IDs): Recklessness, Death Wish, Adrenaline Rush, Blade Flurry, Arcane Power, Power Infusion,
   Bestial Wrath, Rapid Fire, Berserking, Blood Fury + damage trinkets (Earthstrike, Kiss of the Spider, Devilsaur Fury, Swarmguard,
   Unstable Power, Restless Strength, Ephemeral Power, Ascendance, Mind Quickening, Burst of Knowledge, Arcane Infused, Chaos Fire).
