@@ -110,7 +110,9 @@ local function BGSamples(size)
     for i = 1, size do
         local class = classes[(i * 5) % #classes + 1]
         local inSight = i % 3 == 1
-        local cast = inSight and i % 2 == 1 and BG_CASTS[class] or nil
+        -- (L, 2026-12-12) every player in sight with a cast casts, so the
+        -- 10-player preview shows casts too (a Druid and a Priest).
+        local cast = inSight and BG_CASTS[class] or nil
         -- (the sample format above; 16: a player, 17: a stand-in, 18: its auras)
         -- (L: incoming pain) every sixth player, casting, has you as their target.
         list[i] = { BG_NAMES[i], 0.25 + (i * 37 % 70) / 100, false, i == 4, false, nil, cast, i % 6 == 1 or nil, nil, nil,

@@ -50,23 +50,28 @@ local function Release(name)
     spare[#spare + 1] = row
 end
 
--- A stand-in's look: name in class color, gray bar, dimmed (not visible
--- now). Config mode's battleground samples use it too (Test.lua).
+-- A stand-in's look (a player not visible now): full-strength class bar,
+-- no glow or health number. Config mode's battleground samples use it too (Test.lua).
 local function StyleStandIn(row, name, class)
     local color = class and RAID_CLASS_COLORS[class]
+    local nameColor = ns.db.bgClassColor ~= "BAR" and color -- (Class color on: Name or Both)
     row.rosterName = name
-    row.nameColor = color and { color.r, color.g, color.b } or nil
+    row.nameColor = nameColor and { nameColor.r, nameColor.g, nameColor.b } or nil
     row.dimmed = nil -- (Targeting.lua's Dim sets the name color again)
     row.name:SetText(name)
-    row.name:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
+    row.name:SetTextColor(nameColor and nameColor.r or 1, nameColor and nameColor.g or 1, nameColor and nameColor.b or 1)
     row.info:SetText("") -- (no class name: the class color says it)
     row.hp:SetText("")
     row.health:SetMinMaxValues(0, 1)
     row.health:SetValue(1)
-    -- The bar in the class color, dimmed (with Bar color Class colors).
+    -- The bar in the class color (with Bar color Class colors), full
+    -- strength like a live bar (L, 2026-12-12: no fade); out of sight shows
+    -- only in what's missing: the glow and the health number.
     local onBar = color and ns.db.barColor == "CLASS"
-    row.health:SetStatusBarColor(onBar and color.r or 0.35, onBar and color.g or 0.35, onBar and color.b or 0.38)
-    row.health:SetAlpha(onBar and 0.55 or (ns.FADED or 0.4))
+    row.standColor = { onBar and color.r or 0.35, onBar and color.g or 0.35, onBar and color.b or 0.38 }
+    row.classColor = color and { color.r, color.g, color.b } or nil -- (GroupTarget.lua's health)
+    row.health:SetStatusBarColor(unpack(row.standColor))
+    row.health:SetAlpha(1)
     -- No red marks: nothing is known about a player out of sight. Hidden,
     -- not just clear (L still saw a red border on every stand-in), so no
     -- later alpha change can bring them back: the aggro mark, the threat
@@ -74,8 +79,8 @@ local function StyleStandIn(row, name, class)
     row.aggro:Hide()
     if row.warning then row.warning.aggro:Hide() end
     row.lowHealth:Hide()
-    row.cell:SetAlpha(0.6) -- not visible now
-    row.top:SetAlpha(0.75) -- (the text ignores the cell's alpha)
+    row.cell:SetAlpha(1)
+    row.top:SetAlpha(1)
     if ns.UpdateCooldowns then ns.UpdateCooldowns(row) end -- (cooldowns are known out of sight too)
 end
 

@@ -83,7 +83,7 @@ events:RegisterUnitEvent("UNIT_AURA", "player") -- (a tank stance's buff)
 -- position (EnemyFramesKronosDB.bg), used inside a battleground and in
 -- config mode's Battleground state. Made the first time from the world's
 -- settings, so it starts out looking the same.
-local BG_START = { barColor = "CLASS", bgClassColor = "BOTH" } -- (class colors suit a list of players)
+local BG_START = { barColor = "CLASS", bgClassColor = "BAR" } -- (class colors on the bar, white names as in the world: L)
 local function BGProfile()
     local saved = EnemyFramesKronosDB
     local bg = saved.bg
@@ -100,6 +100,25 @@ local function BGProfile()
         if bg[key] == nil then bg[key] = value end
     end
     if bg.aggroSize > 3 then bg.aggroSize = 3 end -- (Thickness is 1 to 3 px now)
+    -- Once (L, 2026-12-12: the world's look is the better one): Warsong Gulch
+    -- and Arathi Basin take the world's layout (Alterac Valley stays as it
+    -- is, Compact), and the class color goes on the bar only, names white.
+    if not bg.worldLook then
+        bg.worldLook = true
+        bg.bgClassColor, bg.barColor = "BAR", "CLASS"
+        local keys = ns.PRESET_KEYS
+        if keys then
+            bg.bgLayouts = bg.bgLayouts or {}
+            local world = {}
+            for _, key in ipairs(keys) do world[key] = saved[key] end
+            for _, kind in ipairs({ "WSG", "AB" }) do
+                bg.bgLayouts[kind] = CopyTable(world)
+                if bg.layoutKind == kind or not bg.layoutKind then
+                    for key, value in pairs(world) do bg[key] = value end
+                end
+            end
+        end
+    end
     -- Arrangement's raid grid and columns were dropped (L: one list for
     -- Warsong Gulch and Arathi Basin, two close lists for Alterac Valley).
     if bg.bgArrange ~= "ONE" and bg.bgArrange ~= "TWO" then bg.bgArrange = "AUTO" end

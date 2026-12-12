@@ -622,7 +622,10 @@ local function PlaceCastBar(slot)
     cast.spark:SetSize(height, height * 2) -- (the classic spark sits in the middle of its square file)
     PlaceTwoLines(cast.text, cast.who, cast.timer, height)
     cast.text:SetShown(ns.db.castText)
-    cast.who:Hide() -- (L: the bar's own big name stays; no small name on the cast bar)
+    -- Cast behind: the bar's own big name stays, no small name on the cast bar (L).
+    -- Over or under the bar: the cast bar covers the big name, so its small
+    -- name line shows who casts (L, 2026-12-12).
+    if behind then cast.who:Hide() end
 end
 
 -- Cast behind: the spell's name as wide as its words, so the icon sits right

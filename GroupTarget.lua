@@ -20,24 +20,24 @@ local function Plain(name)
     return name and name:match("^[^-]+")
 end
 
--- Back to the gray stand-in look (the same values Roster.lua's Row sets).
+-- Back to the stand-in look (the values Roster.lua's StyleStandIn sets).
 local function Unlight(row)
     lit[row] = nil
     row.hp:SetText("")
     row.health:SetMinMaxValues(0, 1)
     row.health:SetValue(1)
-    row.health:SetStatusBarColor(0.35, 0.35, 0.38)
-    row.health:SetAlpha(ns.FADED or 0.4)
+    row.health:SetStatusBarColor(unpack(row.standColor or { 0.35, 0.35, 0.38 }))
+    row.health:SetAlpha(1)
 end
 
 local function Light(row, unit)
     local hp, max = UnitHealth(unit), UnitHealthMax(unit)
     if not max or max <= 0 then return false end
-    local c = row.nameColor
+    local c = row.classColor or row.nameColor
     row.health:SetMinMaxValues(0, max)
     row.health:SetValue(hp)
     if c then row.health:SetStatusBarColor(c[1], c[2], c[3]) else row.health:SetStatusBarColor(0.2, 0.8, 0.2) end
-    row.health:SetAlpha(0.8)
+    row.health:SetAlpha(1)
     row.hp:SetText(math.floor(hp / max * 100 + 0.5) .. "%")
     lit[row] = true
     return true

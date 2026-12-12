@@ -437,3 +437,11 @@ New files / TOC changes need a full client restart, not /reload.
 - StyleIcon: Off font = icon size * 0.42 (like the stack count), OUTLINE, bottom middle inside the icon.
   On icon / Beside icon unchanged. Settings tooltip updated.
 - Checked: luajit -bl on Auras.lua and Settings.lua (LuaJIT 2.1, cloud container). Untested in game.
+
+## BG frames use the world's look (2026-12-12, thread "Make BG frames look as good as World", L said go to A-D)
+- Cause found (L's SV): BG kinds WSG/AB/AV were all on Compact, bgClassColor BOTH (class name on class bar), stand-ins faded, WSG 10 preview had no casters. Texture/border were already the same.
+- A: EnemyFrames.lua BGProfile, once (bg.worldLook): bgLayouts WSG and AB = the world's preset-key values (L's world is Classic); AV unchanged (Compact). Frames.lua PlaceCastBar: the cast bar's small name line (cast.who) shows again over/under the bar; only Cast behind hides it (Classic's cast bar covers the big name).
+- B: bgClassColor BAR (new BG_START and the once-migration): class color on the bar, white names.
+- C: Roster.lua StyleStandIn: stand-ins at full strength (bar alpha 1, cell/text alpha 1), class bar; out of sight = no glow, no health number. row.standColor / row.classColor; GroupTarget.lua Unlight/Light use them (no fades). Settings label "Out-of-sight players: Dim" not renamed (Settings.lua was being edited by another thread).
+- D: Test.lua BGSamples: every in-sight player of a casting class casts (WSG 10: Druid + Priest; AB 15: + Mage).
+- LuaJIT syntax check ok. Untested in game.
