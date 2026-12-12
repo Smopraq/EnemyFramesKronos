@@ -302,6 +302,9 @@ local function PlaceName(slot)
     local tot = ns.db.style == "TOT"
     local left, right = 4, -4
     if tot then left = 44 end -- the portrait's right edge, + 2
+    -- (L) Cast behind: the spell's icon covers the bar's left end (as tall as
+    -- the bar, PlaceCastBar), so the name always starts past it.
+    if not tot and ns.db.castPosition == "BEHIND" and ns.db.castIcon then left = left + ns.db.barHeight - 2 end
     -- Two lines (this port): the name and who it's attacking on top, the
     -- level, type and class, and the health under them, like a nameplate.
     local twoLines = not tot and ns.db.showInfo
@@ -487,20 +490,34 @@ end
 local function PlaceTwoLines(text, who, timer, height)
     local bar = text:GetParent()
     local two = height >= 14 -- (L: both lines also on a short bar, Compact's 18 px: the fonts fit, ApplyStyle)
+    -- The cast bar's timer has a fixed left edge (ApplyStyle sets its
+    -- slot); crowd control's still sits at the right end, the name beside it.
+    local spot = timer.slot and -3 - timer.slot
+    timer.height = height
     text:ClearAllPoints()
     who:ClearAllPoints()
     timer:ClearAllPoints()
     if two then
         who:SetPoint("TOPLEFT", bar, "TOPLEFT", 3, -2)
         who:SetPoint("RIGHT", bar, "RIGHT", -3, 0)
-        timer:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -3, 2)
-        text:SetPoint("BOTTOMRIGHT", timer, "BOTTOMLEFT", -4, 0)
+        if spot then
+            timer:SetPoint("BOTTOMLEFT", bar, "BOTTOMRIGHT", spot, 2)
+            text:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", spot - 4, 2)
+        else
+            timer:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -3, 2)
+            text:SetPoint("BOTTOMRIGHT", timer, "BOTTOMLEFT", -4, 0)
+        end
         text:SetPoint("LEFT", bar, "LEFT", 3, 0)
         text:SetJustifyH("RIGHT")
     else
-        timer:SetPoint("RIGHT", bar, "RIGHT", -3, 0)
         text:SetPoint("LEFT", bar, "LEFT", 3, 0)
-        text:SetPoint("RIGHT", timer, "LEFT", -2, 0)
+        if spot then
+            timer:SetPoint("LEFT", bar, "RIGHT", spot, 0)
+            text:SetPoint("RIGHT", bar, "RIGHT", spot - 2, 0)
+        else
+            timer:SetPoint("RIGHT", bar, "RIGHT", -3, 0)
+            text:SetPoint("RIGHT", timer, "LEFT", -2, 0)
+        end
         text:SetJustifyH("LEFT")
     end
     who:SetShown(two)
@@ -821,14 +838,16 @@ local function ApplyStyle(slot)
         local file, size = text:GetFont()
         text:SetFont(file, size, "OUTLINE")
     end
-    -- (L) The seconds left get a fixed width, the widest "88.8", right
-    -- aligned: the spell's name beside them no longer moves as they count.
+    -- (L) The seconds left start at a fixed spot, measured once from "0.0"
+    -- in their font: the spell's name sits where it always did, just left of
+    -- them, but no longer moves as they count (10 s and up reach a little
+    -- further right).
     local timer = slot.cast.timer
     local shown = timer:GetText()
-    timer:SetText("88.8")
-    timer:SetWidth(math.ceil(timer:GetStringWidth()) + 1)
+    timer:SetText("0.0")
+    timer.slot = math.ceil(timer:GetStringWidth())
     timer:SetText(shown)
-    timer:SetJustifyH("RIGHT")
+    if timer.height then PlaceTwoLines(slot.cast.text, slot.cast.who, timer, timer.height) end
     ApplyFont(slot.cast.who, GameFontHighlightSmall, true)
     local file, size = slot.cast.who:GetFont()
     slot.cast.who:SetFont(file, math.max(8, size - 1), "OUTLINE")
@@ -846,12 +865,10 @@ local function ApplyStyle(slot)
         local file, size, flags = text:GetFont()
         text:SetFont(file, math.max(8, size - 1), flags)
     end
-    -- Battleground frames (L): a big name and health, a small level. (L,
-    -- 2026-12-12: names were too big and ran under the spell icon: +1, not +4.)
+    -- Battleground frames (L): a big health, a small level. The name is at
+    -- the Text size (L, 2026-12-12: the bigger name was too big).
     if ns.bgProfile and not tot then
-        local file, size, flags = slot.name:GetFont()
-        slot.name:SetFont(file, size + 1, flags)
-        file, size, flags = slot.hp:GetFont()
+        local file, size, flags = slot.hp:GetFont()
         slot.hp:SetFont(file, size + 4, flags)
         file, size, flags = slot.info:GetFont()
         slot.info:SetFont(file, math.max(8, size - 1), flags)

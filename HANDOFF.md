@@ -385,21 +385,10 @@ New files / TOC changes need a full client restart, not /reload.
 - Cast bar (L, tag rollback/2026-12-11-37): no small name (cast.who hidden in PlaceCastBar); the bar's big name stays visible during a cast (SeeThrough no longer touches textLayer). Spell name bottom right beside the timer. Note: textLayer:SetAlpha(0) did NOT hide the big name in game with Cast behind (cause not found).
 - Config samples (L, tag rollback/2026-12-11-38): every third sample (index % 3 == 2) also has a Free Action Potion in its cooldown stage (POTION_WAIT, 75 s left of 120); index % 3 == 1 keeps the active one (POTION). Untested in game.
 
-## Steady cast bar spell name + smaller BG names (2026-12-12, thread "Fix jittery cast bar spell name", tag rollback/2026-12-12-1)
-- The spell name is anchored to the cast timer, whose text width changed as it counted (jitter). ApplyStyle now gives the timer a fixed width (measured "88.8" in its font, right aligned), so the name stays put. No per-frame work added.
-- Battleground frames: the name is +1 over the base font (was +4), per L's feedback that names were too big and ran under the spell icon. Health stays +4.
+## Steady cast bar spell name + BG names (2026-12-12, thread "Fix jittery cast bar spell name", tags rollback/2026-12-12-1, -4)
+- Jitter cause: the spell name was anchored to the timer, whose text width changes as it counts.
+- -1 (rejected by L): fixed-width "88.8" right-aligned timer left a gap; the +4 -> +1 BG name change was not visible.
+- -4 (L said go): the spell name is in its old place, but the timer's left edge and the name's right edge are fixed offsets from the bar's right end, measured once from "0.0" in the timer font (ApplyStyle sets timer.slot; PlaceTwoLines uses it). Casts of 10 s+ reach a little further right. The crowd-control bar (Auras.lua, no timer.slot) keeps the old anchoring.
+- Cast behind + cast icon: PlaceName starts the name barHeight - 2 further right, so the icon never covers it.
+- BG frames: no name size boost; names use Text size. Health stays +4.
 - Untested in game.
-
-## Short / long icon placement + incoming pain (2026-12-12, thread "Plan aura and cooldown placement", tag rollback/2026-12-12-2, L said go)
-- Auras.lua Layout: short = active (CC icon, running effects, dispellable buffs) or 30 s or less left (SHORT); long = the rest
-  (cooldowns, debuffs, no end = long). One list: short on the bar's right (outer), long on its left, soonest nearest the bar,
-  max 6 each (MAX_SHORT/MAX_LONG). Two lists (AV): one row outward: short, 8 px gap (ROW_GAP), long; max 4 (MAX_ROW), contents as before
-  (active + PvP trinket + CONSUME cooldowns). A long icon turns short by one C_Timer per frame (WatchCrossing, slot.crossAt); no OnUpdate.
-- Sizes: offensive active effects 130% (capped at bar height + spacing), all others Icon size (long 80% removed, L, tag rollback/2026-12-12-3).
-  Cooldowns.lua OFFENSIVE (spell IDs): Recklessness, Death Wish, Adrenaline Rush, Blade Flurry, Arcane Power, Power Infusion,
-  Bestial Wrath, Rapid Fire, Berserking, Blood Fury + damage trinkets (Earthstrike, Kiss of the Spider, Devilsaur Fury, Swarmguard,
-  Unstable Power, Restless Strength, Ephemeral Power, Ascendance, Mind Quickening, Burst of Knowledge, Arcane Infused, Chaos Fire).
-- Incoming pain (L: enemy player has you targeted): Frames.lua SetOnMe from UpdateEnemyTarget (UnitIsPlayer + UnitIsUnit(unit.."target","player")).
-  slot.onMe: every active icon except CC glows red (PAIN_GLOW); the cast bar gets a red outer glow pulsing (cast.pain, AnimationGroup BOUNCE)
-  while it shows. Stand-ins (rosterName) never. Config samples: BG sample players i % 6 == 1 target you (they cast).
-- Checked: luajit -bl on Auras, Cooldowns, Frames, Test (cloud container LuaJIT); no new globals. Untested in game.
