@@ -394,7 +394,7 @@ New files / TOC changes need a full client restart, not /reload.
 - BG frames: no name size boost; names use Text size. Health stays +4.
 - Untested in game.
 
-## Clock instead of timer numbers (2026-12-12, thread "Replace aura timer numbers with clock sweep", tag rollback/2026-12-12-6)
+## Clock instead of timer numbers (2026-12-12, thread "Replace aura timer numbers with clock sweep", tag rollback/2026-12-12-7)
 - L: no numbers on aura and cooldown icons. Auras.lua: the timer font string, ShowIconTime and TimeColor are gone;
   the old 15% dark swipe over the art is gone too (art fully clear).
 - Clock: the icon's Cooldown frame draws media/icon_<shape>_ring (the shape's edge band, from the art's edge out to
