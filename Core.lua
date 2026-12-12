@@ -128,7 +128,7 @@ local defaults = {
     frameScale = 1, rows = 10, maxBars = 10, barWidth = 150,
     bgArrange = "AUTO", bgSort = "CLASS", bgOutOfSight = "DIM", bgClassColor = "NAME", bgPreview = 10, -- (battleground frames)
     barHeight = 24,
-    showSwipe = true,
+    showSwipe = true, timerText = "OFF", timerSize = 1, -- (timerText: OFF, ON (on the icon), BESIDE)
     barTexture = "RAID", barColor = "REACTION", backgroundAlpha = 1, font = "FRIZ", textSize = TEXT_SIZE,
     textOutline = "OUTLINE", showTitle = true, lockPosition = false, maxDebuffs = MAX_DEBUFFS, iconSize = 1,
     showLevel = false, showInfo = true, questColor = false, threatWarning = false,

@@ -665,6 +665,11 @@ local PAGES = {
         { "slider", { key = "iconSize", label = "Icon size", min = 0.5, max = 1.5, step = 0.05, format = Percent,
             tip = "The icons against the bar's height (100% is as tall as the bar)." } },
         { "check", { key = "showSwipe", label = "Clock", tip = "A thin light ring runs out round each icon's edge in its last 10 seconds." } },
+        { "dropdown", { key = "timerText", label = "Timer numbers",
+            choices = { { "OFF", "Off" }, { "ON", "On icon" }, { "BESIDE", "Beside icon" } },
+            tip = "The time left in numbers: off (the clock alone), on each icon, or beside it." } },
+        { "slider", { key = "timerSize", label = "Timer size", min = 0.5, max = 1.5, step = 0.1, format = Percent,
+            when = Is("timerText", "ON", "BESIDE"), tip = "The size of the timer numbers." } },
     } },
     { "Aggro & glows", {
         { "header", "Aggro" },

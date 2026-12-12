@@ -416,3 +416,16 @@ New files / TOC changes need a full client restart, not /reload.
   each icon sits centered in its cell on whole pixels (x + floor((big - iconSize) / 2)), so columns line up across rows
   and a big icon grows in place instead of pushing its neighbours. Normal icons now have big - size + 1 px between them.
 - Checked: luajit -bl on all 21 TOC Lua files (LuaJIT 2.1, cloud container). Untested in game.
+
+## Optional timer numbers (2026-12-12, thread "Add optional timer numbers to icons", tag rollback/2026-12-12-9)
+- L: the clock ring stays the default; numbers are an option. Settings > Icons: "Timer numbers" dropdown
+  (key timerText: OFF default / ON "On icon" / BESIDE "Beside icon") and "Timer size" back (key timerSize, default 1,
+  shown when numbers are on). Defaults in Core.lua.
+- Auras.lua: icon.timer font string (overlay, THICKOUTLINE). Old text format and colors back (white, yellow < 60 s,
+  orange < 10 s, red < 5 s; "12", "2m", "1h"). No ticker: ShowNumbers (called from ArmSweep) sets the text and
+  schedules one C_Timer.After to the next whole second/minute/hour; icon.sweep arm counter stops stale timers.
+- On icon: bottom middle, font = icon size * 0.56 * Timer size (StyleIcon). Beside: one font size for all
+  (BesideFontSize, from Icon size), on the icon's outer side; Layout widens the fixed grid step by one text column
+  (2 px gap + 1.3 x font size), text anchored from the icon area's edge, so columns stay aligned (rollback/2026-12-12-8 grid).
+- List.lua IconRoom was not changed (it does not count the beside column).
+- Checked: luajit -b on Auras, Core, Settings (cloud container). Untested in game.

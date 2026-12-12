@@ -110,6 +110,8 @@ local TYPE_COLORS = {
 ---------------------------------------------------------------------------
 -- Like the original's (Blizzard's target frame auras): the icon, cropped,
 -- in the bar's own thin black edge; the stack count in the corner.
+-- (L, optional: Timer numbers) the time left in outlined numbers, on the
+-- icon (bottom middle) or beside it on its outer side.
 -- (L: no numbers, an IceHUD-like clock) in the last 10 seconds a thin light
 -- ring runs out round the shape's edge (media\icon_<shape>_ring), clockwise
 -- from the top; the art itself stays clear.
@@ -232,6 +234,10 @@ local function NewIcon(parent)
     count:SetJustifyH("RIGHT")
     count:SetShadowOffset(1, -1)
     count:SetShadowColor(0, 0, 0, 1)
+    local timer = overlay:CreateFontString(nil, "OVERLAY") -- (Timer numbers: StyleIcon, Layout place it)
+    timer:SetShadowOffset(1, -1)
+    timer:SetShadowColor(0, 0, 0, 1)
+    icon.timer = timer
     -- A new aura fades in.
     local fade = icon:CreateAnimationGroup()
     local alpha = fade:CreateAnimation("Alpha")
@@ -253,6 +259,34 @@ end
 -- icon.sweep counts arms, so a timer left over from an older aura on the
 -- same icon does nothing.
 local ArmSweep
+
+-- Timer numbers (L, optional). The original's colors: white, yellow under a
+-- minute, orange under 10 seconds, red under 5. "12", "2m", "1h": seconds
+-- rounded up (never a "0"), minutes and hours down. No ticker either: one
+-- C_Timer.After to the next moment the number or its color changes.
+local function TimeColor(left)
+    if left < 5 then return 1, 0.1, 0.1 end
+    if left < 10 then return 1, 0.5, 0.1 end
+    if left < 60 then return 1, 0.82, 0 end
+    return 1, 1, 1
+end
+local function ShowNumbers(icon, arm)
+    local timer = icon.timer
+    local left = icon.frozen or (icon.expiration - GetTime())
+    if left <= 0 then timer:SetText("") return end
+    if left >= 3600 then timer:SetFormattedText("%dh", left / 3600)
+    elseif left >= 60 then timer:SetFormattedText("%dm", left / 60)
+    else timer:SetFormattedText("%d", math.ceil(left)) end
+    timer:SetTextColor(TimeColor(left))
+    if icon.frozen then return end
+    local unit = left >= 3600 and 3600 or left >= 60 and 60 or 1
+    local wait = left - unit * math.floor(left / unit)
+    if wait < 0.01 then wait = wait + unit end
+    C_Timer.After(wait + 0.01, function()
+        if icon.sweep == arm and icon:IsShown() then ShowNumbers(icon, arm) end
+    end)
+end
+
 local function StartSweep(icon)
     local cooldown = icon.cooldown
     -- (Paused before it's set, as Blizzard's CooldownFrame_SetDisplayAsPercentage does.)
@@ -271,7 +305,9 @@ ArmSweep = function(icon)
     local cooldown = icon.cooldown
     cooldown:Clear()
     cooldown:Hide()
+    icon.timer:SetText("")
     if not (icon.duration > 0 and icon.expiration > 0) then return end
+    if ns.db.timerText ~= "OFF" then ShowNumbers(icon, arm) end
     if icon.frozen then
         if ns.db.showSwipe and icon.frozen <= SWEEP then StartSweep(icon) end
         return
@@ -295,7 +331,13 @@ ArmSweep = function(icon)
     end
 end
 
--- Size and the count's font, from the Icon size setting.
+-- The numbers' font size beside the icons: one for all, from Icon size,
+-- so every grid step is as wide (Layout).
+local function BesideFontSize()
+    return math.max(8, math.floor(IconSize() * 0.56 * ns.db.timerSize + 0.5))
+end
+
+-- Size and fonts, from the Icon size and Timer size settings.
 local function StyleIcon(icon, size)
     size = size or IconSize()
     icon:SetSize(size, size)
@@ -305,6 +347,15 @@ local function StyleIcon(icon, size)
     icon.shadow:SetPoint("BOTTOMRIGHT", spill, -spill)
     local numbers = NumberFontNormal and NumberFontNormal:GetFont() or STANDARD_TEXT_FONT
     icon.count:SetFont(numbers, math.max(7, math.floor(size * 0.42 + 0.5)), "OUTLINE")
+    local timer = icon.timer
+    if ns.db.timerText == "BESIDE" then
+        timer:SetFont(numbers, BesideFontSize(), "THICKOUTLINE") -- (placed by Layout)
+    else
+        timer:SetFont(numbers, math.max(8, math.floor(size * 0.56 * ns.db.timerSize + 0.5)), "THICKOUTLINE")
+        timer:ClearAllPoints()
+        timer:SetPoint("BOTTOM", 1, 1) -- (L: bottom middle of the icon)
+        timer:SetJustifyH("CENTER")
+    end
 end
 
 -- aura: { name, icon, count, kind ("Magic", ..., "Enrage" or nil), duration,
@@ -328,8 +379,9 @@ local function ShowIcon(icon, aura)
     -- (Shown again with the same time: its clock runs on as it is.)
     local same = not fresh and icon.duration == duration and icon.expiration == expiration
         and icon.frozen == aura.frozen and icon.loop == aura.loop and icon.sweepOn == ns.db.showSwipe
+        and icon.textOn == ns.db.timerText
     icon.duration, icon.expiration, icon.loop, icon.frozen = duration, expiration, aura.loop, aura.frozen
-    icon.sweepOn = ns.db.showSwipe
+    icon.sweepOn, icon.textOn = ns.db.showSwipe, ns.db.timerText
     if not same then ArmSweep(icon) end
     icon:Show()
     if fresh then icon.fade:Play() end
@@ -655,7 +707,12 @@ function Layout(slot)
     local small = size
     -- L: every icon on one fixed grid step (the biggest icon + 1), centered in
     -- its cell, so columns line up across rows and big icons grow in place.
-    local step = big + 1
+    -- Timer numbers beside the icons: each cell one fixed text column wider
+    -- on its outer side, so the grid still lines up.
+    local beside = ns.db.timerText == "BESIDE"
+    local textGap, textWidth = 2, 0
+    if beside then textWidth = textGap + math.ceil(BesideFontSize() * 1.3) end
+    local step = big + 1 + textWidth
     local two = (slot.mirrored or slot.rightList) and true or false
     local pain = slot.onMe and not slot.rosterName
     local now = GetTime()
@@ -713,6 +770,17 @@ function Layout(slot)
             icon:SetPoint("RIGHT", slot.cell, "LEFT", -at, 0)
         else
             icon:SetPoint("LEFT", slot.cell, "RIGHT", at, 0)
+        end
+        if beside then -- (from the icon area's outer edge: one column for all sizes)
+            local timer, off = icon.timer, math.ceil((big - iconSize) / 2) + textGap
+            timer:ClearAllPoints()
+            if leftward then
+                timer:SetPoint("RIGHT", icon, "LEFT", -off, 0)
+                timer:SetJustifyH("RIGHT")
+            else
+                timer:SetPoint("LEFT", icon, "RIGHT", off, 0)
+                timer:SetJustifyH("LEFT")
+            end
         end
         ShowIcon(icon, aura)
         if aura.hot then
