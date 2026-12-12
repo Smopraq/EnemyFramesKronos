@@ -68,6 +68,20 @@ No other addons are needed: all libraries are embedded under `libs\`.
 
 Any other `/efk` text prints this list in chat.
 
+## Moving and sizing the frames
+
+1. Type `/efkc` out of combat to start config mode. Sample bars and the config bar show up.
+2. **Move:** click and hold the "Enemy" title or any sample bar, then drag.
+3. **Size:** roll the mouse wheel over the sample bars or just beside them. Each notch is 5%, or 1% while
+   you hold Shift. The size goes from 50% to 200%, and the bars stay 150 wide. The Scale slider in the
+   settings window sets the same thing.
+4. The world frames and each battleground (WSG, AB, AV) keep their own spot and size. To set one up,
+   click World on the config bar, or click Battleground and then WSG 10, AB 15 or AV 40.
+5. Type `/efkc` again to leave config mode.
+
+Outside config mode you can still drag the list by its "Enemy" title, unless "Lock position" is ticked
+in the settings. The frames can't be moved in combat.
+
 ## Known limits on 1.14.2 + Kronos
 
 These were tested and cannot be worked around from an addon:
