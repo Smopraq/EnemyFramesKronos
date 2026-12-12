@@ -595,20 +595,24 @@ end
 
 -- The icons beside the bar: no backing (L: each icon's outline and shadow
 -- follow its shape), no separator line (L), only a gap.
--- One list (WSG, AB, the world), L: on the bar's right what is ACTIVE now
--- (crowd control on them, effects of their potions, gear and skills, their
--- buffs you can dispel), bigger and glowing in its kind's color, the one
--- that ends soonest nearest the bar; on its left what is waiting: their
--- cooldowns (the soonest back nearest), a small gap, then their
--- debuffs. Two lists (AV), L: one row on each list's outer side, at most
--- MAX_ROW icons: the active ones first, then PvP trinket and consumable
--- cooldowns.
-local STRIP_PAD, SEPARATOR = 2, 5 -- (SEPARATOR: the gap between cooldowns and debuffs)
+-- L: urgent and calm apart. Short = active now (crowd control on them,
+-- effects of their potions, gear and skills, their buffs you can dispel)
+-- or SHORT seconds or less left (cooldowns, debuffs); long = the rest.
+-- One list (WSG, AB, the world): short on the bar's right, long on its
+-- left, each with the one that ends soonest nearest the bar. Two lists
+-- (AV), L: one row from the bar outward, short, a gap, long; at most
+-- MAX_ROW icons, only active ones, PvP trinket and consumable cooldowns.
+-- Sizes (L): offensive effects biggest, other short ones Icon size, long
+-- ones smaller. While that enemy player targets you, every active icon
+-- but crowd control glows red (L: incoming pain).
+local STRIP_PAD, ROW_GAP = 2, 8 -- (ROW_GAP: AV, between short and long)
 local STRIP_START = ICON_GAP + STRIP_PAD -- (the first icon's gap from the bar)
-local MAX_ACTIVE, MAX_WAITING, MAX_WAIT_COOLDOWNS, MAX_ROW = 4, 8, 5, 4
+local SHORT = 30 -- (L: seconds left that make it urgent)
+local MAX_SHORT, MAX_LONG, MAX_ROW = 6, 6, 4
+local OFFENSIVE_SCALE, LONG_SCALE = 1.3, 0.8
+local PAIN_GLOW = { 1, 0.15, 0.1, 0.8 }
 local none = {}
-local hot, waiting = {}, {}
-
+local short, long = {}, {}
 
 -- Ending soonest first; no end (a buff without a known duration) last.
 local function ByEnd(a, b)
@@ -617,35 +621,84 @@ local function ByEnd(a, b)
     return x < y
 end
 
+-- Seconds left, or nil when it has no end.
+local function TimeLeft(aura, now)
+    if aura.frozen then return aura.frozen end
+    local expiration = aura.expiration or 0
+    if expiration > 0 then return expiration - now end
+end
+
+local Layout
+
+-- One timer per frame for the next long icon to turn short (no per-frame
+-- code): at that moment the frame is laid out again.
+local function WatchCrossing(slot, at)
+    if not at or slot.crossAt == at then return end
+    slot.crossAt = at
+    C_Timer.After(math.max(0, at - GetTime()) + 0.05, function()
+        if slot.crossAt == at then
+            slot.crossAt = nil
+            Layout(slot)
+        end
+    end)
+end
+
 -- Everything on a frame's sides: its auras (slot.auraData, Show below) and
 -- its cooldowns (slot.cdActive, slot.cdWait: Cooldowns.lua). Runs only when
--- one of them changes, or the frame moves to another side.
-local function Layout(slot)
+-- one of them changes, the frame moves to another side, its target turns
+-- to you or away (Frames.lua UpdateEnemyTarget), or a long icon turns short.
+function Layout(slot)
     local data, cdActive, cdWait = slot.auraData, slot.cdActive or none, slot.cdWait or none
     if not (slot.auras or data or #cdActive > 0 or #cdWait > 0) then return end
     local parts = Parts(slot)
     local size = IconSize()
-    -- Active icons a step bigger (L: emphasized), kept within the row.
-    local big = math.floor(size * 1.18 + 0.5)
-    if ns.db.style ~= "TOT" then big = math.min(big, ns.db.barHeight + ns.db.spacing) end
+    -- Offensive effects bigger, long ones smaller, all within the row.
+    local room = ns.db.style ~= "TOT" and ns.db.barHeight + ns.db.spacing or nil
+    local big = math.floor(size * OFFENSIVE_SCALE + 0.5)
+    if room then big = math.min(big, room) end
     big = math.max(big, size)
+    local small = math.max(1, math.floor(size * LONG_SCALE + 0.5))
     local two = (slot.mirrored or slot.rightList) and true or false
-    wipe(hot)
-    wipe(waiting)
+    local pain = slot.onMe and not slot.rosterName
+    local now = GetTime()
+    local nextCross
+    wipe(short)
+    wipe(long)
+    local function Sort(aura, active)
+        aura.hot = active
+        if active then
+            short[#short + 1] = aura
+            return
+        end
+        local left = TimeLeft(aura, now)
+        if left and left <= SHORT then
+            short[#short + 1] = aura
+        else
+            long[#long + 1] = aura
+            if left and not aura.frozen and not aura.loop then
+                local at = now + left - SHORT
+                if not nextCross or at < nextCross then nextCross = at end
+            end
+        end
+    end
     if data and data.ccIcon then
         data.ccIcon.look, data.ccIcon.tip = "CC", "Crowd control"
-        hot[#hot + 1] = data.ccIcon
+        Sort(data.ccIcon, true)
     end
-    for _, cd in ipairs(cdActive) do hot[#hot + 1] = cd end
+    for _, cd in ipairs(cdActive) do Sort(cd, true) end
     if data and not two then
-        for _, aura in ipairs(data.buffs) do hot[#hot + 1] = aura end
+        for _, aura in ipairs(data.buffs) do Sort(aura, true) end
     end
-    table.sort(hot, ByEnd)
-    for _, cd in ipairs(cdWait) do -- (in order already: the soonest back first)
-        if not two or cd.kind == "CONSUME" or cd.trinket then waiting[#waiting + 1] = cd end
+    for _, cd in ipairs(cdWait) do
+        if not two or cd.kind == "CONSUME" or cd.trinket then Sort(cd, false) end
     end
+    if data and not two then
+        for _, aura in ipairs(data.debuffs) do Sort(aura, false) end
+    end
+    table.sort(short, ByEnd)
+    table.sort(long, ByEnd)
     local icons, used = parts.icons, 0
-    local function Place(aura, x, iconSize, leftward, emphasized)
+    local function Place(aura, x, iconSize, leftward)
         used = used + 1
         local icon = icons[used]
         if not icon then
@@ -663,45 +716,48 @@ local function Layout(slot)
             icon:SetPoint("LEFT", slot.cell, "RIGHT", x, 0)
         end
         ShowIcon(icon, aura)
-        if emphasized and not TYPE_COLORS[aura.kind or ""] then -- (a soft neutral glow; a dispel type keeps its own)
-            icon.glow:SetGlowColor(ACTIVE_GLOW[1], ACTIVE_GLOW[2], ACTIVE_GLOW[3], ACTIVE_GLOW[4])
-            icon.glow:Show()
+        if aura.hot then
+            local glow = pain and aura.look ~= "CC" and PAIN_GLOW
+                or not TYPE_COLORS[aura.kind or ""] and ACTIVE_GLOW -- (a dispel type keeps its own)
+            if glow then
+                icon.glow:SetGlowColor(glow[1], glow[2], glow[3], glow[4])
+                icon.glow:Show()
+            end
         end
         return x + iconSize + 1
     end
-    -- The outer side: the active icons (two lists: the whole row).
+    local function SizeOf(aura, isShort)
+        if not isShort then return small end
+        return aura.hot and aura.offensive and big or size
+    end
     local outward = slot.mirrored and true or false
     local x, count = STRIP_START, 0
-    for _, aura in ipairs(hot) do
-        if count >= (two and MAX_ROW or MAX_ACTIVE) then break end
-        count = count + 1
-        x = Place(aura, x, big, outward, true)
-    end
-    if two then
-        for _, cd in ipairs(waiting) do
+    if two then -- one row outward: short, a gap, long
+        for _, aura in ipairs(short) do
             if count >= MAX_ROW then break end
             count = count + 1
-            x = Place(cd, x, size, outward)
+            x = Place(aura, x, SizeOf(aura, true), outward)
         end
-    end
-    -- The other side (one list): cooldowns, a gap, debuffs.
-    count, x = 0, STRIP_START
-    if not two then
-        local leftward = not outward
-        for _, cd in ipairs(waiting) do
-            if count >= MAX_WAIT_COOLDOWNS then break end
+        if count > 0 and count < MAX_ROW and #long > 0 then x = x - 1 + ROW_GAP end
+        for _, aura in ipairs(long) do
+            if count >= MAX_ROW then break end
             count = count + 1
-            x = Place(cd, x, size, leftward)
+            x = Place(aura, x, small, outward)
         end
-        if data and #data.debuffs > 0 and count < MAX_WAITING then
-            if count > 0 then x = x - 1 + SEPARATOR end
-            for _, aura in ipairs(data.debuffs) do
-                if count >= MAX_WAITING then break end
-                count = count + 1
-                x = Place(aura, x, size, leftward)
-            end
+    else -- short on the outer side, long on the other
+        for _, aura in ipairs(short) do
+            if count >= MAX_SHORT then break end
+            count = count + 1
+            x = Place(aura, x, SizeOf(aura, true), outward)
+        end
+        count, x = 0, STRIP_START
+        for _, aura in ipairs(long) do
+            if count >= MAX_LONG then break end
+            count = count + 1
+            x = Place(aura, x, small, not outward)
         end
     end
+    WatchCrossing(slot, nextCross)
     for i = used + 1, #icons do
         if icons[i]:IsShown() or icons[i].auraName then HideIcon(icons[i]) end
     end

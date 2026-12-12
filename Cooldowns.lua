@@ -135,6 +135,16 @@ local TRINKETS = { [5579] = true, [23273] = true, [23274] = true, [23276] = true
 -- the active side; then it shows its cooldown. Cast on another enemy
 -- player (Blessing of Protection, Power Infusion, ...), the effect shows on
 -- that player's frame and the cooldown on the caster's.
+-- (L: offensive effects drawn bigger) the damage skills of EFFECTS and the
+-- damage trinkets of GEAR, by spell ID.
+local OFFENSIVE = {
+    [1719] = true, [12328] = true, [13750] = true, [13877] = true, [12042] = true, -- Recklessness, Death Wish, Adrenaline Rush, Blade Flurry, Arcane Power
+    [10060] = true, [19574] = true, [3045] = true, [20554] = true, [20572] = true, -- Power Infusion, Bestial Wrath, Rapid Fire, Berserking, Blood Fury
+    [25891] = true, [28866] = true, [24352] = true, [26480] = true, [24658] = true, -- Earthstrike, Kiss of the Spider, Devilsaur Fury, Badge of the Swarmguard, Unstable Power
+    [24661] = true, [23271] = true, [28200] = true, [23723] = true, [15646] = true, -- Restless Strength, Ephemeral Power, Ascendance, Mind Quickening, Burst of Knowledge
+    [23721] = true, [24389] = true, -- Arcane Infused, Chaos Fire
+}
+
 local EFFECTS = {
     [1719] = 15, -- Recklessness
     [871] = 10, -- Shield Wall
@@ -300,14 +310,14 @@ for id, spell in pairs(SPELLS) do
     if name then
         byName[name] = { id = id, name = name, seconds = spell[1], group = spell[2], icon = icon,
             key = type(spell[2]) == "number" and spell[2] or name, kind = ENGINEERING[id] and "ENGI" or "MAJOR",
-            buff = EFFECTS[id], trinket = TRINKETS[id] }
+            buff = EFFECTS[id], trinket = TRINKETS[id], offensive = OFFENSIVE[id] }
     end
 end
 for id, gear in pairs(GEAR) do
     local name, _, icon = GetSpellInfo(id)
     if name then
         byName[name] = { id = id, name = name, seconds = gear[1], icon = icon, key = name, buff = gear[2],
-            kind = gear[3] and "ENGI" or "GEAR" }
+            kind = gear[3] and "ENGI" or "GEAR", offensive = OFFENSIVE[id] }
     end
 end
 for id, item in pairs(ITEMS) do
@@ -426,7 +436,7 @@ local function Used(player, spell, now, target)
     local function Later() Refresh(player) end
     if spell.buff then -- (its effect on them first, glowing; then this cooldown)
         local effect = { name = spell.name, icon = spell.icon, duration = spell.buff,
-            expiration = now + spell.buff, active = true, kind = spell.kind }
+            expiration = now + spell.buff, active = true, kind = spell.kind, offensive = spell.offensive }
         if target then
             ListOf(target)["effect " .. spell.name] = effect -- (gone with its end: Prune)
             C_Timer.After(spell.buff + 0.05, function() Refresh(target) end)
@@ -509,7 +519,8 @@ local function ShowSampleCooldowns(sample, class, index, still)
             local known = name and byName[name]
             list[#list + 1] = { name = name, icon = icon, duration = seconds, expiration = now + spec[2],
                 loop = not still or nil, frozen = still and spec[2] or nil, active = spec[4],
-                kind = known and known.kind or "MAJOR", trinket = known and known.trinket }
+                kind = known and known.kind or "MAJOR", trinket = known and known.trinket,
+                offensive = known and known.offensive }
         end
         for _, spec in ipairs(specs) do Add(spec) end
         local third = index % 3

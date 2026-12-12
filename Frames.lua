@@ -428,6 +428,17 @@ local function NewCastBar(slot)
     -- (No important-cast atlas in 1.14.2: the soft glow, in gold, around the
     -- cast bar; a flat box around it looked crude.)
     local glow = NewGlow(flash, frame, 1, 0.85, 0.35, 1, 5, true, true) -- (inside the cast bar, over its fill)
+    -- (L: incoming pain) a soft red outer glow, pulsing, while that enemy
+    -- player casts with you as their target (UpdatePain).
+    local pain = NewGlow(frame, frame, 1, 0.15, 0.1, 0.9, 6, true)
+    pain:Hide()
+    pain.pulse = pain:CreateAnimationGroup()
+    pain.pulse:SetLooping("BOUNCE")
+    local fade = pain.pulse:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0.35)
+    fade:SetDuration(0.6)
+    fade:SetSmoothing("IN_OUT")
     local bar = NewFrame("StatusBar", frame)
     bar:SetStatusBarTexture(CAST_TEXTURE)
     local background = bar:CreateTexture(nil, "BACKGROUND")
@@ -465,7 +476,7 @@ local function NewCastBar(slot)
     local timer = front:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     timer:SetPoint("RIGHT", -3, 0)
     timer:SetTextColor(1, 0.82, 0)
-    return { frame = frame, flash = flash, front = front, glow = glow, icon = icon, shield = shield, bar = bar, background = background,
+    return { frame = frame, flash = flash, front = front, glow = glow, pain = pain, icon = icon, shield = shield, bar = bar, background = background,
         grayBackground = grayBackground, grayFill = grayFill, spark = spark, text = text, who = who, timer = timer }
 end
 
@@ -1272,8 +1283,30 @@ local function ShowTargetOf(slot, name, class, isPlayer, isYou)
     end
 end
 
+-- (L: incoming pain) the cast bar's red pulse: an enemy player who targets
+-- you (slot.onMe) while the cast bar shows.
+local function UpdatePain(slot)
+    local pain = slot.cast and slot.cast.pain
+    if not pain then return end
+    local on = slot.onMe and not slot.rosterName and slot.cast.frame:IsShown() and true or false
+    if on == pain:IsShown() then return end
+    pain:SetShown(on)
+    if on then pain.pulse:Play() else pain.pulse:Stop() end
+end
+
+-- slot.onMe: an enemy player with you as their target. Their active icons
+-- glow red (Auras.lua Layout) and their cast bar pulses red (UpdatePain).
+local function SetOnMe(slot, onMe)
+    onMe = onMe and true or nil
+    if slot.onMe == onMe then return end
+    slot.onMe = onMe
+    UpdatePain(slot)
+    if ns.LayoutIcons then ns.LayoutIcons(slot) end
+end
+
 local function UpdateEnemyTarget(slot)
     local target = slot.unit .. "target"
+    SetOnMe(slot, UnitIsPlayer(slot.unit) and UnitIsUnit(target, "player"))
     if ns.db.showTargetOf and UnitExists(target) then
         local _, class = UnitClass(target)
         local name = UnitName(target)
@@ -1299,6 +1332,7 @@ local function HideCast(slot)
     SeeThrough(slot)
     slot.cast.interrupted = nil
     casting[slot] = nil
+    UpdatePain(slot)
 end
 
 local castTicker = CreateFrame("Frame")
@@ -1344,6 +1378,7 @@ local function StartCast(slot, isChannel, text, texture, startTime, endTime, not
     SeeThrough(slot)
     casting[slot] = true
     castTicker:Show()
+    UpdatePain(slot)
 end
 
 -- A secret value counts as there.
@@ -1524,6 +1559,7 @@ ns.UpdateThreat, ns.ShowMarker, ns.UpdateMarker = UpdateThreat, ShowMarker, Upda
 ns.UpdateTarget, ns.UpdateFocus, ns.ShowClassification = UpdateTarget, UpdateFocus, ShowClassification
 ns.UpdateClassification, ns.ShowTargetOf = UpdateClassification, ShowTargetOf
 ns.UpdateEnemyTarget, ns.casting, ns.HideCast, ns.StartCast = UpdateEnemyTarget, casting, HideCast, StartCast
+ns.SetOnMe = SetOnMe -- (Test.lua: samples that target you)
 ns.Present, ns.UpdateCast, ns.ShowInterrupted, ns.UpdateLook = Present, UpdateCast, ShowInterrupted, UpdateLook
 ns.UpdatePower, ns.UpdateFade = UpdatePower, UpdateFade
 ns.SetArt, ns.NewGradient, ns.ShowGradient, ns.UpdateGradient = SetArt, NewGradient, ShowGradient, UpdateGradient

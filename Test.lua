@@ -112,7 +112,8 @@ local function BGSamples(size)
         local inSight = i % 3 == 1
         local cast = inSight and i % 2 == 1 and BG_CASTS[class] or nil
         -- (the sample format above; 16: a player, 17: a stand-in, 18: its auras)
-        list[i] = { BG_NAMES[i], 0.25 + (i * 37 % 70) / 100, false, i == 4, false, nil, cast, nil, nil, nil,
+        -- (L: incoming pain) every sixth player, casting, has you as their target.
+        list[i] = { BG_NAMES[i], 0.25 + (i * 37 % 70) / 100, false, i == 4, false, nil, cast, i % 6 == 1 or nil, nil, nil,
             3600 + i * 40, i == 4 and 57 or 60, nil, class, -- (one below 60: its level shows)
             false, true, not inSight, inSight and SAMPLE_AURAS[i % #SAMPLE_AURAS + 1] }
     end
@@ -158,6 +159,7 @@ local function ShowSampleLife(sample, enemy, state)
     end
     sample.hp:SetText(ShortNumber(health * enemy[11]))
     ShowAggro(sample, target == true)
+    if ns.SetOnMe then ns.SetOnMe(sample, target == true and enemy[16]) end -- (an enemy player on you)
 end
 
 local function ShowSampleCast(sample, spell)
@@ -214,6 +216,7 @@ local function ShowSample(sample, enemy, i)
     sample.top:SetAlpha(1)
     if enemy[17] then -- a battleground stand-in: not visible now
         ShowAggro(sample, false)
+        if ns.SetOnMe then ns.SetOnMe(sample, false) end
         ShowTargetOf(sample, nil)
         sample.selection:SetAlpha(0)
         HideCast(sample)

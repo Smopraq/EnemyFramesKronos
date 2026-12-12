@@ -389,3 +389,17 @@ New files / TOC changes need a full client restart, not /reload.
 - The spell name is anchored to the cast timer, whose text width changed as it counted (jitter). ApplyStyle now gives the timer a fixed width (measured "88.8" in its font, right aligned), so the name stays put. No per-frame work added.
 - Battleground frames: the name is +1 over the base font (was +4), per L's feedback that names were too big and ran under the spell icon. Health stays +4.
 - Untested in game.
+
+## Short / long icon placement + incoming pain (2026-12-12, thread "Plan aura and cooldown placement", tag rollback/2026-12-12-2, L said go)
+- Auras.lua Layout: short = active (CC icon, running effects, dispellable buffs) or 30 s or less left (SHORT); long = the rest
+  (cooldowns, debuffs, no end = long). One list: short on the bar's right (outer), long on its left, soonest nearest the bar,
+  max 6 each (MAX_SHORT/MAX_LONG). Two lists (AV): one row outward: short, 8 px gap (ROW_GAP), long; max 4 (MAX_ROW), contents as before
+  (active + PvP trinket + CONSUME cooldowns). A long icon turns short by one C_Timer per frame (WatchCrossing, slot.crossAt); no OnUpdate.
+- Sizes: offensive active effects 130% (capped at bar height + spacing), other short Icon size, long 80%.
+  Cooldowns.lua OFFENSIVE (spell IDs): Recklessness, Death Wish, Adrenaline Rush, Blade Flurry, Arcane Power, Power Infusion,
+  Bestial Wrath, Rapid Fire, Berserking, Blood Fury + damage trinkets (Earthstrike, Kiss of the Spider, Devilsaur Fury, Swarmguard,
+  Unstable Power, Restless Strength, Ephemeral Power, Ascendance, Mind Quickening, Burst of Knowledge, Arcane Infused, Chaos Fire).
+- Incoming pain (L: enemy player has you targeted): Frames.lua SetOnMe from UpdateEnemyTarget (UnitIsPlayer + UnitIsUnit(unit.."target","player")).
+  slot.onMe: every active icon except CC glows red (PAIN_GLOW); the cast bar gets a red outer glow pulsing (cast.pain, AnimationGroup BOUNCE)
+  while it shows. Stand-ins (rosterName) never. Config samples: BG sample players i % 6 == 1 target you (they cast).
+- Checked: luajit -bl on Auras, Cooldowns, Frames, Test (cloud container LuaJIT); no new globals. Untested in game.
