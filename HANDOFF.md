@@ -429,3 +429,11 @@ New files / TOC changes need a full client restart, not /reload.
   (2 px gap + 1.3 x font size), text anchored from the icon area's edge, so columns stay aligned (rollback/2026-12-12-8 grid).
 - List.lua IconRoom was not changed (it does not count the beside column).
 - Checked: luajit -b on Auras, Core, Settings (cloud container). Untested in game.
+
+## Last 3 seconds number with the clock (2026-12-12, thread "Show numbers in last 3 seconds", tag rollback/2026-12-12-10)
+- L: with Timer numbers = Off (clock ring default), the number shows in the last 3 seconds only, red, small.
+- Auras.lua ArmSweep: Off mode calls ShowNumbers when <= LAST (3) s are left, else one C_Timer.After to that moment
+  (arm counter guards it); ShowNumbers then ticks once a second (red, < 5 s color). Frozen test samples at <= 3 s show it.
+- StyleIcon: Off font = icon size * 0.42 (like the stack count), OUTLINE, bottom middle inside the icon.
+  On icon / Beside icon unchanged. Settings tooltip updated.
+- Checked: luajit -bl on Auras.lua and Settings.lua (LuaJIT 2.1, cloud container). Untested in game.

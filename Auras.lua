@@ -112,9 +112,10 @@ local TYPE_COLORS = {
 -- in the bar's own thin black edge; the stack count in the corner.
 -- (L, optional: Timer numbers) the time left in outlined numbers, on the
 -- icon (bottom middle) or beside it on its outer side.
--- (L: no numbers, an IceHUD-like clock) in the last 10 seconds a thin light
+-- (L: an IceHUD-like clock) in the last 10 seconds a thin light
 -- ring runs out round the shape's edge (media\icon_<shape>_ring), clockwise
--- from the top; the art itself stays clear.
+-- from the top; the art itself stays clear. With it, the last 3 seconds
+-- also show a small red number at the bottom (L).
 -- A debuff with a dispel type, and a buff you can dispel, get a soft glow of
 -- the type's color inside the edge instead of a hard colored border.
 
@@ -270,6 +271,7 @@ local function TimeColor(left)
     if left < 60 then return 1, 0.82, 0 end
     return 1, 1, 1
 end
+local LAST = 3 -- (Timer numbers Off: the number in the last 3 seconds only)
 local function ShowNumbers(icon, arm)
     local timer = icon.timer
     local left = icon.frozen or (icon.expiration - GetTime())
@@ -307,7 +309,16 @@ ArmSweep = function(icon)
     cooldown:Hide()
     icon.timer:SetText("")
     if not (icon.duration > 0 and icon.expiration > 0) then return end
-    if ns.db.timerText ~= "OFF" then ShowNumbers(icon, arm) end
+    if ns.db.timerText ~= "OFF" then ShowNumbers(icon, arm)
+    else -- (L: with the clock, the number too in the last 3 seconds, small and red)
+        local left = icon.frozen or (icon.expiration - GetTime())
+        if left <= LAST then ShowNumbers(icon, arm)
+        elseif not icon.frozen then
+            C_Timer.After(left - LAST + 0.01, function()
+                if icon.sweep == arm and icon:IsShown() then ShowNumbers(icon, arm) end
+            end)
+        end
+    end
     if icon.frozen then
         if ns.db.showSwipe and icon.frozen <= SWEEP then StartSweep(icon) end
         return
@@ -350,8 +361,12 @@ local function StyleIcon(icon, size)
     local timer = icon.timer
     if ns.db.timerText == "BESIDE" then
         timer:SetFont(numbers, BesideFontSize(), "THICKOUTLINE") -- (placed by Layout)
-    else
-        timer:SetFont(numbers, math.max(8, math.floor(size * 0.56 * ns.db.timerSize + 0.5)), "THICKOUTLINE")
+    else -- (Off: the last 3 seconds only, small like the stack count so the art stays clear)
+        if ns.db.timerText == "OFF" then
+            timer:SetFont(numbers, math.max(7, math.floor(size * 0.42 + 0.5)), "OUTLINE")
+        else
+            timer:SetFont(numbers, math.max(8, math.floor(size * 0.56 * ns.db.timerSize + 0.5)), "THICKOUTLINE")
+        end
         timer:ClearAllPoints()
         timer:SetPoint("BOTTOM", 1, 1) -- (L: bottom middle of the icon)
         timer:SetJustifyH("CENTER")
