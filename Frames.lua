@@ -810,6 +810,14 @@ local function ApplyStyle(slot)
         local file, size = text:GetFont()
         text:SetFont(file, size, "OUTLINE")
     end
+    -- (L) The seconds left get a fixed width, the widest "88.8", right
+    -- aligned: the spell's name beside them no longer moves as they count.
+    local timer = slot.cast.timer
+    local shown = timer:GetText()
+    timer:SetText("88.8")
+    timer:SetWidth(math.ceil(timer:GetStringWidth()) + 1)
+    timer:SetText(shown)
+    timer:SetJustifyH("RIGHT")
     ApplyFont(slot.cast.who, GameFontHighlightSmall, true)
     local file, size = slot.cast.who:GetFont()
     slot.cast.who:SetFont(file, math.max(8, size - 1), "OUTLINE")
@@ -827,10 +835,11 @@ local function ApplyStyle(slot)
         local file, size, flags = text:GetFont()
         text:SetFont(file, math.max(8, size - 1), flags)
     end
-    -- Battleground frames (L): a big name and health, a small level.
+    -- Battleground frames (L): a big name and health, a small level. (L,
+    -- 2026-12-12: names were too big and ran under the spell icon: +1, not +4.)
     if ns.bgProfile and not tot then
         local file, size, flags = slot.name:GetFont()
-        slot.name:SetFont(file, size + 4, flags)
+        slot.name:SetFont(file, size + 1, flags)
         file, size, flags = slot.hp:GetFont()
         slot.hp:SetFont(file, size + 4, flags)
         file, size, flags = slot.info:GetFont()

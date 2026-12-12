@@ -384,3 +384,8 @@ New files / TOC changes need a full client restart, not /reload.
 - Cast bar two lines also on short bars (tag rollback/2026-12-11-36): PlaceTwoLines threshold 18 -> 14 px (Compact's 18 px bar gives a 16 px cast bar, which fell back to the old one-line layout); ApplyStyle caps cast text/who font at half the bar. Untested in game.
 - Cast bar (L, tag rollback/2026-12-11-37): no small name (cast.who hidden in PlaceCastBar); the bar's big name stays visible during a cast (SeeThrough no longer touches textLayer). Spell name bottom right beside the timer. Note: textLayer:SetAlpha(0) did NOT hide the big name in game with Cast behind (cause not found).
 - Config samples (L, tag rollback/2026-12-11-38): every third sample (index % 3 == 2) also has a Free Action Potion in its cooldown stage (POTION_WAIT, 75 s left of 120); index % 3 == 1 keeps the active one (POTION). Untested in game.
+
+## Steady cast bar spell name + smaller BG names (2026-12-12, thread "Fix jittery cast bar spell name", tag rollback/2026-12-12-1)
+- The spell name is anchored to the cast timer, whose text width changed as it counted (jitter). ApplyStyle now gives the timer a fixed width (measured "88.8" in its font, right aligned), so the name stays put. No per-frame work added.
+- Battleground frames: the name is +1 over the base font (was +4), per L's feedback that names were too big and ran under the spell icon. Health stays +4.
+- Untested in game.
