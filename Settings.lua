@@ -664,10 +664,7 @@ local PAGES = {
         { "header", "Icons" },
         { "slider", { key = "iconSize", label = "Icon size", min = 0.5, max = 1.5, step = 0.05, format = Percent,
             tip = "The icons against the bar's height (100% is as tall as the bar)." } },
-        { "check", { key = "showTimer", label = "Show timers", tip = "The seconds left on each icon." } },
-        { "slider", { key = "timerSize", label = "Timer size", min = 0.5, max = 1.5, step = 0.1, format = Percent,
-            when = On("showTimer"), tip = "The size of the seconds on the icons." } },
-        { "check", { key = "showSwipe", label = "Cooldown swipe", tip = "The dark sweep over each icon as its time runs out." } },
+        { "check", { key = "showSwipe", label = "Clock", tip = "A thin light ring runs out round each icon's edge in its last 10 seconds." } },
     } },
     { "Aggro & glows", {
         { "header", "Aggro" },

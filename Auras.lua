@@ -109,12 +109,14 @@ local TYPE_COLORS = {
 -- Icons
 ---------------------------------------------------------------------------
 -- Like the original's (Blizzard's target frame auras): the icon, cropped,
--- in the bar's own thin black edge; a dark swipe as the time runs out; the
--- time left in big outlined numbers over it; the stack count in the corner.
+-- in the bar's own thin black edge; the stack count in the corner.
+-- (L: no numbers, an IceHUD-like clock) in the last 10 seconds a thin light
+-- ring runs out round the shape's edge (media\icon_<shape>_ring), clockwise
+-- from the top; the art itself stays clear.
 -- A debuff with a dispel type, and a buff you can dispel, get a soft glow of
 -- the type's color inside the edge instead of a hard colored border.
 
-local timed = {} -- timed[widget]: icons and bars whose time left the ticker counts down
+local timed = {} -- timed[cc]: crowd control bars whose time left the ticker counts down
 local ticker = CreateFrame("Frame")
 ticker:Hide()
 
@@ -138,6 +140,8 @@ local LEGEND = { "BUFF", "CONSUME", "ENGI", "GEAR", "SKILL", "CC", "DEBUFF" }
 local ACTIVE_GLOW = { 1, 0.95, 0.85, 0.45 } -- (an active effect: soft, neutral)
 local SHAPES = "Interface\\AddOns\\EnemyFramesKronos\\media\\icon_"
 local CLAMP = "CLAMPTOBLACKADDITIVE"
+local SWEEP = 10 -- (L: the clock runs in the last 10 seconds only)
+local SWEEP_COLOR = { 1, 0.9, 0.6, 1 } -- (a warm light ring on the dark edge)
 local function SetShape(icon, shape)
     if icon.shape == shape then return end
     icon.shape = shape
@@ -147,8 +151,10 @@ local function SetShape(icon, shape)
     icon.glowTexture:SetTexture(file .. "_glow")
     if icon.mask then
         icon.mask:SetTexture(file .. "_mask", CLAMP, CLAMP)
-        if icon.cooldown.SetSwipeTexture then icon.cooldown:SetSwipeTexture(file .. "_mask") end
     end
+    local r, g, b, a = unpack(SWEEP_COLOR)
+    icon.cooldown:SetSwipeTexture(file .. "_ring", r, g, b, a)
+    icon.cooldown:SetSwipeColor(r, g, b, a)
 end
 local function SetGlowColor(glow, r, g, b, a) glow.texture:SetVertexColor(r, g, b, a or 1) end
 
@@ -203,12 +209,12 @@ local function NewIcon(parent)
     -- in ADD blend on top (that lifted it to 135% and burned the colors).
     local cooldown = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
     cooldown:SetAllPoints(texture)
-    cooldown:SetReverse(true)
+    cooldown:SetReverse(false) -- (the ring is the time left: it runs out clockwise)
     cooldown:SetDrawEdge(false)
     if cooldown.SetDrawBling then cooldown:SetDrawBling(false) end
     cooldown:SetHideCountdownNumbers(true)
-    cooldown:SetSwipeColor(0, 0, 0, 0.15) -- (L: a darker shade hid which spell it is)
-    cooldown.noCooldownCount = true -- (OmniCC: the icon has its own timer)
+    cooldown.noCooldownCount = true -- (OmniCC: no numbers on these icons)
+    cooldown:Hide() -- (until the last 10 seconds: ArmSweep)
     cooldown:SetFrameLevel(icon:GetFrameLevel() + 1)
     local glow = CreateFrame("Frame", nil, icon) -- (a soft glow inside the shape's edge)
     glow:SetAllPoints()
@@ -217,16 +223,10 @@ local function NewIcon(parent)
     glow.texture:SetAllPoints()
     glow.SetGlowColor = SetGlowColor
     glow:Hide() -- (until ShowIcon gives it a color)
-    -- The numbers over the swipe and the glow.
+    -- The stack count over the ring and the glow.
     local overlay = CreateFrame("Frame", nil, icon)
     overlay:SetAllPoints()
     overlay:SetFrameLevel(icon:GetFrameLevel() + 3)
-    -- (L: a dark band behind the numbers cut a line across the art) no
-    -- band: the numbers stand on the art in a thick black outline.
-    local timer = overlay:CreateFontString(nil, "OVERLAY")
-    timer:SetPoint("BOTTOM", 1, 1) -- (L: bottom middle of the icon)
-    timer:SetShadowOffset(1, -1)
-    timer:SetShadowColor(0, 0, 0, 1)
     local count = overlay:CreateFontString(nil, "OVERLAY")
     count:SetPoint("BOTTOMRIGHT", 2, -1)
     count:SetJustifyH("RIGHT")
@@ -239,7 +239,7 @@ local function NewIcon(parent)
     alpha:SetToAlpha(1)
     alpha:SetDuration(0.2)
     alpha:SetSmoothing("OUT")
-    icon.texture, icon.cooldown, icon.glow, icon.timer, icon.count, icon.fade = texture, cooldown, glow, timer, count, fade
+    icon.texture, icon.cooldown, icon.glow, icon.count, icon.fade = texture, cooldown, glow, count, fade
     icon.edge, icon.glowTexture = edge, glow.texture
     edge:SetVertexColor(0, 0, 0, 1)
     SetShape(icon, "square")
@@ -248,30 +248,54 @@ local function NewIcon(parent)
     return icon
 end
 
--- The original's colors for the time left: white, yellow under a minute,
--- orange under 10 seconds, red under 5. A bare number like OmniCC's: "12",
--- "2m", "1h"; seconds rounded up, minutes and hours down.
-local function TimeColor(left)
-    if left < 5 then return 1, 0.1, 0.1 end
-    if left < 10 then return 1, 0.5, 0.1 end
-    if left < 60 then return 1, 0.82, 0 end
-    return 1, 1, 1
+-- The clock (L): no ticker. One C_Timer.After starts the ring 10 seconds
+-- before the end; a test sample's loop gets one at its end to start over.
+-- icon.sweep counts arms, so a timer left over from an older aura on the
+-- same icon does nothing.
+local ArmSweep
+local function StartSweep(icon)
+    local cooldown = icon.cooldown
+    -- (Paused before it's set, as Blizzard's CooldownFrame_SetDisplayAsPercentage does.)
+    if icon.frozen then
+        cooldown:Pause()
+        cooldown:SetCooldown(GetTime() - (SWEEP - icon.frozen), SWEEP)
+    else
+        cooldown:Resume()
+        cooldown:SetCooldown(icon.expiration - SWEEP, SWEEP)
+    end
+    cooldown:Show()
 end
-local function ShowIconTime(icon, left)
-    local timer = icon.timer
-    if left <= 0 then timer:SetText("") return end
-    local text
-    if left >= 3600 then text = ("%dh"):format(left / 3600)
-    elseif left >= 60 then text = ("%dm"):format(left / 60)
-    else text = ("%d"):format(math.ceil(left)) end -- (up, like Blizzard's countdowns: never a "0")
-    if text ~= icon.shownText then
-        icon.shownText = text
-        timer:SetText(text)
-        timer:SetTextColor(TimeColor(left))
+ArmSweep = function(icon)
+    local arm = (icon.sweep or 0) + 1
+    icon.sweep = arm
+    local cooldown = icon.cooldown
+    cooldown:Clear()
+    cooldown:Hide()
+    if not (icon.duration > 0 and icon.expiration > 0) then return end
+    if icon.frozen then
+        if ns.db.showSwipe and icon.frozen <= SWEEP then StartSweep(icon) end
+        return
+    end
+    local left = icon.expiration - GetTime()
+    if ns.db.showSwipe then
+        if left <= SWEEP then
+            if left > 0 then StartSweep(icon) end
+        else
+            C_Timer.After(left - SWEEP, function()
+                if icon.sweep == arm and icon:IsShown() then StartSweep(icon) end
+            end)
+        end
+    end
+    if icon.loop then
+        C_Timer.After(math.max(0, left), function()
+            if icon.sweep ~= arm or not icon:IsShown() then return end
+            icon.expiration = math.max(icon.expiration, GetTime() - 0.05) + icon.duration
+            ArmSweep(icon)
+        end)
     end
 end
 
--- Size and fonts, from the Icon size, Timer size and Show settings.
+-- Size and the count's font, from the Icon size setting.
 local function StyleIcon(icon, size)
     size = size or IconSize()
     icon:SetSize(size, size)
@@ -280,9 +304,7 @@ local function StyleIcon(icon, size)
     icon.shadow:SetPoint("TOPLEFT", -spill, spill)
     icon.shadow:SetPoint("BOTTOMRIGHT", spill, -spill)
     local numbers = NumberFontNormal and NumberFontNormal:GetFont() or STANDARD_TEXT_FONT
-    icon.timer:SetFont(numbers, math.max(8, math.floor(size * 0.56 * ns.db.timerSize + 0.5)), "THICKOUTLINE")
     icon.count:SetFont(numbers, math.max(7, math.floor(size * 0.42 + 0.5)), "OUTLINE")
-    icon.shownText = nil
 end
 
 -- aura: { name, icon, count, kind ("Magic", ..., "Enrage" or nil), duration,
@@ -303,30 +325,12 @@ local function ShowIcon(icon, aura)
     if color then icon.glow:SetGlowColor(color[1], color[2], color[3], 0.7) end
     icon.glow:SetShown(color ~= nil)
     local duration, expiration = aura.duration or 0, aura.expiration or 0
-    local hasTime = duration > 0 and expiration > 0
+    -- (Shown again with the same time: its clock runs on as it is.)
+    local same = not fresh and icon.duration == duration and icon.expiration == expiration
+        and icon.frozen == aura.frozen and icon.loop == aura.loop and icon.sweepOn == ns.db.showSwipe
     icon.duration, icon.expiration, icon.loop, icon.frozen = duration, expiration, aura.loop, aura.frozen
-    local cooldown = icon.cooldown
-    if hasTime and ns.db.showSwipe then
-        -- (Paused before it's set, as Blizzard's CooldownFrame_SetDisplayAsPercentage does.)
-        if aura.frozen then cooldown:Pause() else cooldown:Resume() end
-        cooldown:SetCooldown(expiration - duration, duration)
-        cooldown:Show()
-    else
-        cooldown:Clear()
-        cooldown:Hide()
-    end
-    icon.shownText = nil
-    icon.timer:SetShown(hasTime and ns.db.showTimer)
-    if hasTime then
-        ShowIconTime(icon, aura.frozen or (expiration - GetTime()))
-        if not aura.frozen then
-            timed[icon] = true
-            ticker:Show()
-        end
-    else
-        icon.timer:SetText("")
-    end
-    if not hasTime or aura.frozen then timed[icon] = nil end
+    icon.sweepOn = ns.db.showSwipe
+    if not same then ArmSweep(icon) end
     icon:Show()
     if fresh then icon.fade:Play() end
 end
@@ -334,7 +338,8 @@ end
 local function HideIcon(icon)
     icon:Hide()
     icon.auraName = nil
-    timed[icon] = nil
+    icon.sweep = (icon.sweep or 0) + 1 -- (its timers stop)
+    icon.cooldown:Clear()
 end
 
 ---------------------------------------------------------------------------
@@ -453,30 +458,21 @@ local function HideCrowdControlBar(cc)
     timed[cc] = nil
 end
 
--- Bars run smoothly every frame; icon numbers change at most ten times a
--- second. A test sample's aura starts over at its end.
-local nextText = 0
+-- The crowd control bars run smoothly every frame while one is shown (the
+-- icons have no numbers: their clock is ArmSweep). A test sample's bar
+-- starts over at its end.
 ticker:SetScript("OnUpdate", function()
     local now = GetTime()
-    local texts = now >= nextText
-    if texts then nextText = now + 0.1 end
     local any = false
     for widget in pairs(timed) do
-        local shown = widget.isBar and widget.frame:IsVisible() or (not widget.isBar and widget:IsVisible())
-        if not shown then
+        if not widget.frame:IsVisible() then
             timed[widget] = nil
         else
             any = true
             if widget.loop and now >= widget.expiration then
                 widget.expiration = now + widget.duration
-                if not widget.isBar and ns.db.showSwipe then widget.cooldown:SetCooldown(now, widget.duration) end
             end
-            local left = widget.expiration - now
-            if widget.isBar then
-                ShowBarTime(widget, left)
-            elseif texts then
-                ShowIconTime(widget, left)
-            end
+            ShowBarTime(widget, widget.expiration - now)
         end
     end
     if not any then ticker:Hide() end

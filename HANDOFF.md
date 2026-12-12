@@ -160,7 +160,7 @@ title, count, lock), Look (texture, bar color + swatches per mode,
 background opacity, font, text size, outline), Cast bars (on, position
 over/under, height under, spell name, icon, glow, only interruptible),
 Auras (debuffs, from whom, count, dispellable, crowd control, breakable
-only, icon size, timers, timer size, swipe), Aggro & glows, Enemy info.
+only, icon size, clock), Aggro & glows, Enemy info.
 Changes apply via ApplyAll (UpdateSize + UpdateSlot); Defaults = current
 tab, second click within 3 s. Left out on purpose: bar width, Target of
 target style, Beta options.
@@ -393,3 +393,19 @@ New files / TOC changes need a full client restart, not /reload.
 - Cast behind icon (L, rollback/2026-12-12-6): the spell icon is half the bar height (rounded) and cropped (SetTexCoord 0.08-0.92) so the icon file's dark rim no longer shows as a black square; over/under modes reset it to full texcoords. FitCastText reserves cast.icon:GetWidth(). Untested in game.
 - BG frames: no name size boost; names use Text size. Health stays +4.
 - Untested in game.
+
+## Clock instead of timer numbers (2026-12-12, thread "Replace aura timer numbers with clock sweep", tag rollback/2026-12-12-6)
+- L: no numbers on aura and cooldown icons. Auras.lua: the timer font string, ShowIconTime and TimeColor are gone;
+  the old 15% dark swipe over the art is gone too (art fully clear).
+- Clock: the icon's Cooldown frame draws media/icon_<shape>_ring (the shape's edge band, from the art's edge out to
+  the texture border, warm light SWEEP_COLOR) only in the last 10 s (SWEEP), not reversed: the ring is the time left
+  and runs out clockwise from the top. Set in SetShape via SetSwipeTexture.
+- No ticker for icons: ArmSweep uses one C_Timer.After to start the ring at 10 s left, and one at the end for test
+  loop samples; icon.sweep counts arms so stale timers do nothing. ShowIcon skips re-arming when nothing changed.
+  Frozen samples (/efkc still) under 10 s show a paused ring. The shared OnUpdate ticker now only runs the crowd
+  control bars.
+- Settings: "Show timers" and "Timer size" removed (showTimer, timerSize defaults dropped from Core.lua);
+  "Cooldown swipe" renamed "Clock" (same key showSwipe).
+- Ring TGAs: project file efk-shapes/gen3.py (gen2 + _ring output; RINGONLY=1 writes rings only).
+- Checked: luajit -bl on Auras, Settings, Core (cloud container); ArmSweep/StartSweep in a stubbed luajit harness
+  (start at 10 s left, loop restart, frozen paused, stale timers ignored). Untested in game.
