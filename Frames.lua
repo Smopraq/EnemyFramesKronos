@@ -302,9 +302,6 @@ local function PlaceName(slot)
     local tot = ns.db.style == "TOT"
     local left, right = 4, -4
     if tot then left = 44 end -- the portrait's right edge, + 2
-    -- (L) Cast behind: the spell's icon covers the bar's left end (as tall as
-    -- the bar, PlaceCastBar), so the name always starts past it.
-    if not tot and ns.db.castPosition == "BEHIND" and ns.db.castIcon then left = left + ns.db.barHeight - 2 end
     -- Two lines (this port): the name and who it's attacking on top, the
     -- level, type and class, and the health under them, like a nameplate.
     local twoLines = not tot and ns.db.showInfo
@@ -497,6 +494,17 @@ local function PlaceTwoLines(text, who, timer, height)
     text:ClearAllPoints()
     who:ClearAllPoints()
     timer:ClearAllPoints()
+    -- (L, 2026-12-12) Cast behind: one line, centered on the bar like the
+    -- enemy's name: "[icon] Frostbolt 1.2". The spell's name ends at the
+    -- fixed spot and is only as wide as its words (FitCastText), so the
+    -- icon (PlaceCastBar) sits right in front of it.
+    if timer.behind and spot then
+        timer:SetPoint("LEFT", bar, "RIGHT", spot, 0)
+        text:SetPoint("RIGHT", bar, "RIGHT", spot - 3, 0)
+        text:SetJustifyH("RIGHT")
+        who:Hide()
+        return
+    end
     if two then
         who:SetPoint("TOPLEFT", bar, "TOPLEFT", 3, -2)
         who:SetPoint("RIGHT", bar, "RIGHT", -3, 0)
@@ -586,16 +594,41 @@ local function PlaceCastBar(slot)
         cast.front:SetFrameLevel(level + 11)
     end
     SeeThrough(slot)
-    cast.icon:SetWidth(height)
+    local behind = Behind()
+    cast.timer.behind = behind
+    cast.icon:ClearAllPoints()
+    if behind then -- (L) in front of the spell's name (its seconds without one)
+        cast.icon:SetSize(height, height)
+        if ns.db.castText then
+            cast.icon:SetPoint("RIGHT", cast.text, "LEFT", -2, 0)
+        else
+            cast.icon:SetPoint("RIGHT", cast.timer, "LEFT", -3, 0)
+        end
+    else
+        cast.icon:SetPoint("TOPLEFT", frame)
+        cast.icon:SetPoint("BOTTOMLEFT", frame)
+        cast.icon:SetWidth(height)
+    end
     cast.icon:SetShown(ns.db.castIcon)
     cast.shield:SetShown(ns.db.castIcon)
     cast.bar:ClearAllPoints()
-    cast.bar:SetPoint("TOPLEFT", ns.db.castIcon and height or 0, 0)
+    cast.bar:SetPoint("TOPLEFT", ns.db.castIcon and not behind and height or 0, 0)
     cast.bar:SetPoint("BOTTOMRIGHT")
     cast.spark:SetSize(height, height * 2) -- (the classic spark sits in the middle of its square file)
     PlaceTwoLines(cast.text, cast.who, cast.timer, height)
     cast.text:SetShown(ns.db.castText)
     cast.who:Hide() -- (L: the bar's own big name stays; no small name on the cast bar)
+end
+
+-- Cast behind: the spell's name as wide as its words, so the icon sits right
+-- in front of it; a long one is cut where it would leave the bar. Once per
+-- cast (ShowCast, an interrupt).
+local function FitCastText(cast)
+    local text = cast.text
+    if not cast.timer.behind or not cast.timer.slot then return end
+    text:SetWidth(0) -- (as wide as its words again)
+    local room = cast.front:GetWidth() - 3 - cast.timer.slot - 3 - 3 - cast.frame:GetHeight() - 2 - 3
+    if room > 0 and text:GetStringWidth() > room then text:SetWidth(room) end
 end
 
 -- An atlas, or a file (its path has a backslash). A file after an atlas would
@@ -1387,6 +1420,7 @@ local function StartCast(slot, isChannel, text, texture, startTime, endTime, not
     SetShownAlpha(cast.icon, notInterruptible, true)
     SetShownAlpha(cast.shield, notInterruptible)
     cast.text:SetText(text)
+    FitCastText(cast)
     cast.who:SetText(slot.name:GetText())
     cast.who:SetTextColor(slot.name:GetTextColor()) -- (its class color, as on the bar)
     if ns.db.castFlash then SetShownAlpha(cast.flash, notInterruptible, true) else cast.flash:SetAlpha(0) end
@@ -1441,6 +1475,7 @@ local function ShowInterrupted(slot)
     cast.flash:SetAlpha(0)
     cast.spark:Hide()
     cast.text:SetText(INTERRUPTED)
+    FitCastText(cast)
     cast.frame:SetAlpha(1)
     cast.frame:Show()
     SeeThrough(slot)

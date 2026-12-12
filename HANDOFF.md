@@ -389,6 +389,6 @@ New files / TOC changes need a full client restart, not /reload.
 - Jitter cause: the spell name was anchored to the timer, whose text width changes as it counts.
 - -1 (rejected by L): fixed-width "88.8" right-aligned timer left a gap; the +4 -> +1 BG name change was not visible.
 - -4 (L said go): the spell name is in its old place, but the timer's left edge and the name's right edge are fixed offsets from the bar's right end, measured once from "0.0" in the timer font (ApplyStyle sets timer.slot; PlaceTwoLines uses it). Casts of 10 s+ reach a little further right. The crowd-control bar (Auras.lua, no timer.slot) keeps the old anchoring.
-- Cast behind + cast icon: PlaceName starts the name barHeight - 2 further right, so the icon never covers it.
+- Cast behind (L, rollback/2026-12-12-5): names back at their old left spot (no icon offset). During a cast the icon (bar height, square) sits right in front of the spell name, one line centered on the bar: "[icon] Frostbolt 1.2". PlaceTwoLines has a timer.behind branch (set in PlaceCastBar); FitCastText (once per cast/interrupt) sizes cast.text to its words, capped to the bar; cast.bar starts at x 0 when behind. Over/under modes unchanged. Untested in game.
 - BG frames: no name size boost; names use Text size. Health stays +4.
 - Untested in game.
