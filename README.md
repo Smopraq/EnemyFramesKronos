@@ -83,12 +83,6 @@ These were tested and cannot be worked around from an addon:
 - Enemy cooldowns are matched by spell name (the client gets spell id 0 for players), without
   talent changes.
 
-## Testing status
-
-Most world features (bars, casts, auras, clicking in and out of combat, settings) were tested in
-game. The battleground roster, the battleground layouts, enemy cooldown tracking against real enemy
-players, and the AB/AV queue replies have **not been tested in a battleground yet**.
-
 ## Credits
 
 - **Enemy Frames** (retail) by **Krelock**: the original addon this is ported from.
