@@ -1,10 +1,11 @@
--- Click a bar to target its enemy by name (/targetexact: the closest enemy
--- with that name); right-click it for a raid marker.
+-- Click a bar to target its enemy; right-click it for a raid marker.
 --
 -- Only the game's secure code may target, and in combat addon code may not
 -- move, show, hide or change the buttons that do it. The 1.14.2 client also
 -- refuses to target through a nameplate unit (L tested /target nameplate1:
--- nothing), so a click targets by name.
+-- nothing), so a click targets by name (/targetexact: the closest enemy with
+-- that name). With a jimsproxy that supports it, a click targets the exact
+-- mob: the proxy puts the mob under the mouse in boss1 (The exact mob).
 --
 -- So the clicks belong to the list's spots, not to the enemies: out of
 -- combat each spot's button gets the name of the bar on it. In combat the
@@ -13,7 +14,7 @@
 -- that joined mid-fight) goes after them with a dimmed name: its click works
 -- again when the fight ends.
 --
--- Sections: The buttons, Arranging, Raid markers.
+-- Sections: The exact mob, The buttons, Arranging, Raid markers.
 
 local _, ns = ...
 
@@ -25,6 +26,44 @@ local header -- holds the buttons, over the list's spot (Setup)
 local buttons = {} -- buttons[k]: the k-th spot's button
 local fixed = {} -- fixed[k]: the name the k-th button targets
 local OpenMarkers -- (Raid markers)
+
+---------------------------------------------------------------------------
+-- The exact mob
+---------------------------------------------------------------------------
+-- Hidden addon messages to the proxy, which keeps them from the server:
+-- HELLO (it empties boss1 and answers OK), SET and the mob's GUID (it puts
+-- that mob in boss1) and CLEAR. No answer: nothing is sent and the clicks go
+-- by name.
+
+local exact = false -- the proxy answered
+local hovered -- the button under the mouse
+local inBoss -- the GUID last sent to boss1 (false: emptied, nil: not known)
+
+local function ToProxy(message)
+    C_ChatInfo.SendAddonMessage("JP", "BOSS\t" .. message, "WHISPER", UnitName("player"))
+end
+
+-- The mob of the bar under the mouse goes in boss1. A player (one name, so by
+-- name is exact), a roster stand-in or an empty spot: boss1 is emptied.
+-- entered: the mouse just came on the bar, so its mob is sent even if it was
+-- the last one. Also from Layout (List.lua): bars can move under the mouse.
+local function SendHovered(entered)
+    if not (exact and hovered) then return end
+    local slot = hovered.slot
+    local unit = slot and not slot.rosterName and slot.unit
+    local guid = unit and UnitExists(unit) and not UnitIsPlayer(unit) and UnitGUID(unit) or false
+    if guid == inBoss and not (entered and guid) then return end
+    inBoss = guid
+    ToProxy(guid and "SET\t" .. guid or "CLEAR")
+end
+
+-- The game's own boss frames stay hidden: only the first one hears that boss1
+-- changed, and it updates all five (targetframe.lua). It can still show from
+-- before a /reload.
+local function HideBossFrame()
+    Boss1TargetFrame:UnregisterAllEvents()
+    if Boss1TargetFrame:IsShown() and not InCombatLockdown() then Boss1TargetFrame:Hide() end
+end
 
 ---------------------------------------------------------------------------
 -- The buttons
@@ -41,6 +80,17 @@ local function HideTooltip()
     GameTooltip:FadeOut()
 end
 
+local function OnEnter(button)
+    hovered = button
+    SendHovered(true)
+    ShowTooltip(button)
+end
+
+local function OnLeave(button)
+    if hovered == button then hovered = nil end
+    HideTooltip()
+end
+
 -- Out of combat only (it makes secure frames).
 local function Setup()
     if header or InCombatLockdown() then return end
@@ -53,8 +103,8 @@ local function Setup()
         button:SetAttribute("type1", "macro")
         button:RegisterForClicks("AnyUp")
         button:Hide()
-        button:SetScript("OnEnter", ShowTooltip)
-        button:SetScript("OnLeave", HideTooltip)
+        button:SetScript("OnEnter", OnEnter)
+        button:SetScript("OnLeave", OnLeave)
         -- Right button: no secure action (no type2); the marker menu.
         button:SetScript("PostClick", function(self, mouse)
             local slot = self.slot
@@ -162,6 +212,9 @@ local function PlaceButtons(arranged, count, Spot, barWidth, barHeight, hiddenOu
             button:SetSize(barWidth, barHeight)
             -- (/cleartarget [dead]: a corpse with that name doesn't stay targeted)
             local macro = "/targetexact " .. name .. "\n/cleartarget [dead]"
+            if exact then -- (boss1 first, by name only when it's empty)
+                macro = "/target [@boss1,exists]\n/cleartarget [dead]\n/stopmacro [@boss1,exists]\n" .. macro
+            end
             if button:GetAttribute("macrotext") ~= macro then
                 button:SetAttribute("macrotext", macro)
             end
@@ -178,10 +231,22 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
-events:SetScript("OnEvent", function()
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("CHAT_MSG_ADDON")
+events:SetScript("OnEvent", function(_, event, prefix, message)
+    if event == "PLAYER_ENTERING_WORLD" then
+        inBoss = nil
+        ToProxy("HELLO")
+        return
+    elseif event == "CHAT_MSG_ADDON" then
+        if prefix ~= "JP" or message ~= "BOSS\tOK" then return end
+        exact = true
+    end
     Setup()
+    if exact then HideBossFrame() end
     if header then ns.Layout() end -- (the buttons follow the list again)
 end)
+C_ChatInfo.RegisterAddonMessagePrefix("JP")
 
 ---------------------------------------------------------------------------
 -- Raid markers
@@ -257,4 +322,4 @@ function OpenMarkers(anchor, unit)
     menu:Show()
 end
 
-ns.ArrangeForClicks, ns.PlaceButtons = Arrange, PlaceButtons
+ns.ArrangeForClicks, ns.PlaceButtons, ns.SendHovered = Arrange, PlaceButtons, SendHovered

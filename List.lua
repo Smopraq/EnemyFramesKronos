@@ -284,6 +284,7 @@ local function Layout()
             leftward and -gap or gap, 0)
     end
     frame:SetShown(#casters > 0)
+    if ns.clicking then ns.SendHovered() end -- (another mob under the mouse now: Targeting.lua)
 end
 
 ---------------------------------------------------------------------------
