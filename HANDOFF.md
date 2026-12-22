@@ -446,13 +446,16 @@ New files / TOC changes need a full client restart, not /reload.
 - D: Test.lua BGSamples: every in-sight player of a casting class casts (WSG 10: Druid + Priest; AB 15: + Mage).
 - LuaJIT syntax check ok. Tag rollback/2026-12-12-11. Untested in game.
 
-## Exact targeting through boss1 (2026-12-22, thread "Build exact targeting into Enemy Frames", L said go)
+## Exact targeting through boss1 (2026-12-22, threads "Build exact targeting into Enemy Frames" and "Build reusable boss slot function", L said go)
 - Step 2 of the plan in the thread "Plan exact targeting for Enemy Frames". Step 3 (clickable bars for mobs that join mid-fight) is not built.
-- A click hits the exact mob among mobs with the same name: hovering a bar sends its UnitGUID to the proxy, the proxy puts that mob in boss1, the click targets boss1. Supersedes "Same-name mobs: /targetexact always picks the closest one" above when the proxy supports it.
-- Messages: C_ChatInfo.SendAddonMessage("JP", ..., "WHISPER", own name). "BOSS\tHELLO" (at every loading screen; the proxy empties boss1 and answers with a hidden "JP" message "BOSS\tOK"), "BOSS\tSET\t<guid>", "BOSS\tCLEAR". The proxy keeps them from the server.
-- Targeting.lua: exact (the proxy answered), SendHovered (OnEnter; also ns.SendHovered from the end of List.lua Layout, which only sends when the mob under the mouse changed), HideBossFrame (Boss1TargetFrame:UnregisterAllEvents: that frame updates all five). Players, roster stand-ins and empty spots: boss1 is emptied, the click goes by name.
+- A click hits the exact mob among mobs with the same name: hovering a bar puts its mob (UnitGUID) in boss1 through the proxy, the click targets boss1. Supersedes "Same-name mobs: /targetexact always picks the closest one" above when the proxy supports it.
+- libs\BossSlot.lua: one file any addon can include (no dependencies, shared global BossSlot, newest version wins). BossSlot.Set(slot, guid), BossSlot.Clear(slot), BossSlot.IsReady(); slots 1 to 5. The slots are shared: the last Set wins. Enemy Frames uses slot 1.
+- Messages: C_ChatInfo.SendAddonMessage("JP", ..., "WHISPER", own name). "BOSS\tHELLO" (at a loading screen until the proxy answers with a hidden "JP" message "BOSS\tOK"; it changes no slot), "BOSS\tSET\t<slot>\t<guid>", "BOSS\tCLEAR\t<slot>". The proxy keeps them from the server.
+- Targeting.lua: exact (the proxy answered; CheckProxy), EmptyBoss (clears slot 1 at every loading screen), SendHovered (OnEnter; also ns.SendHovered from the end of List.lua Layout, which only sends when the mob under the mouse changed), HideBossFrame (Boss1TargetFrame:UnregisterAllEvents: that frame updates all five). Players, roster stand-ins and empty spots: boss1 is emptied, the click goes by name.
 - Macro with an answer: /target [@boss1,exists], /cleartarget [dead], /stopmacro [@boss1,exists], then the old by-name lines. Without an answer: the old macro, no SET or CLEAR, boss frames untouched.
-- Test proxy: F:\VC\Projects\wowdev\jimsproxy-bosstest (RUN-TEST-PROXY.bat), jimsproxy v5.2.5-beta.1 plus _source\exact-target.patch (also in the project files, efk-exact). BossSlot.cs, HandleBossSlotSideband in ChatHandler.cs. Log event boss_slot.set. L's normal proxy (F:\WOW1142-3\Hermes) does not have it.
-- GUID text format checked against L's own combat log (Creature-0-1-0-0-... and Pet-0-1-0-0-...).
-- Checked: luajit -bl on all 21 TOC Lua files (LuaJIT 2.1, cloud container); proxy test suite 1634 passed, 0 failed. Untested in game: hover and click on the bars, the [@boss1,exists] condition, the hidden boss frame.
-- Rollback: rollback/2026-12-22-1 is the state before this, rollback/2026-12-22-2 has it.
+- Test proxy: F:\VC\Projects\wowdev\jimsproxy-bosstest (RUN-TEST-PROXY.bat), jimsproxy v5.2.5-beta.1 plus _source\boss-slots-test-build.patch. BossSlots.cs, HandleBossSlotSideband in ChatHandler.cs. Log event boss_slot.set. L's normal proxy (F:\WOW1142-3\Hermes) does not have it. This addon version and this proxy version belong together (the messages now carry the slot number).
+- Project files: efk-bossslots (boss-slots.patch = clean diff, test build patch, proxy files), efk-exact\ISSUE.md (issue text with all code). The one-slot proxy files are still in efk-exact.
+- Works in game (L, 2026-12-22, one-slot version): targeting boss1 and boss2, swapping in combat, clicking the bars. Don't ask L to test that again.
+- Not run in game: the version with the slot number, slots 3 to 5, and a slot filled while the lower ones are empty (boss2 was only seen filled after boss1; the packet carries a priority, and that it picks the slot number in that case is not shown).
+- Checked: luajit -bl on all 22 TOC Lua files (LuaJIT 2.1, cloud container); BossSlot.lua and Targeting.lua in a stubbed luajit harness; proxy test suite 1654 passed, 0 failed.
+- Rollback: rollback/2026-12-22-1 is the state before all this, -2 the one-slot version, -3 this version.

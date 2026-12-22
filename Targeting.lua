@@ -30,18 +30,13 @@ local OpenMarkers -- (Raid markers)
 ---------------------------------------------------------------------------
 -- The exact mob
 ---------------------------------------------------------------------------
--- Hidden addon messages to the proxy, which keeps them from the server:
--- HELLO (it empties boss1 and answers OK), SET and the mob's GUID (it puts
--- that mob in boss1) and CLEAR. No answer: nothing is sent and the clicks go
--- by name.
+-- libs\BossSlot.lua talks to the proxy; the frames use slot 1. A proxy that
+-- doesn't answer: nothing is sent and the clicks go by name.
 
+local BossSlot = BossSlot
 local exact = false -- the proxy answered
 local hovered -- the button under the mouse
-local inBoss -- the GUID last sent to boss1 (false: emptied, nil: not known)
-
-local function ToProxy(message)
-    C_ChatInfo.SendAddonMessage("JP", "BOSS\t" .. message, "WHISPER", UnitName("player"))
-end
+local inBoss = false -- the GUID last sent to boss1 (false: emptied)
 
 -- The mob of the bar under the mouse goes in boss1. A player (one name, so by
 -- name is exact), a roster stand-in or an empty spot: boss1 is emptied.
@@ -54,7 +49,13 @@ local function SendHovered(entered)
     local guid = unit and UnitExists(unit) and not UnitIsPlayer(unit) and UnitGUID(unit) or false
     if guid == inBoss and not (entered and guid) then return end
     inBoss = guid
-    ToProxy(guid and "SET\t" .. guid or "CLEAR")
+    if guid then BossSlot.Set(1, guid) else BossSlot.Clear(1) end
+end
+
+-- At a loading screen: no mob left from before it (or from before a /reload).
+local function EmptyBoss()
+    inBoss = false
+    BossSlot.Clear(1)
 end
 
 -- The game's own boss frames stay hidden: only the first one hears that boss1
@@ -228,25 +229,36 @@ local function PlaceButtons(arranged, count, Spot, barWidth, barHeight, hiddenOu
     end
 end
 
+local function Refresh()
+    Setup()
+    if exact then HideBossFrame() end
+    if header then ns.Layout() end -- (the buttons follow the list again)
+end
+
 local events = CreateFrame("Frame")
+
+local function CheckProxy()
+    if exact or not (BossSlot and BossSlot.IsReady()) then return end
+    exact = true
+    events:UnregisterEvent("CHAT_MSG_ADDON")
+    EmptyBoss()
+    Refresh()
+end
+
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("CHAT_MSG_ADDON")
-events:SetScript("OnEvent", function(_, event, prefix, message)
+events:SetScript("OnEvent", function(_, event, prefix)
     if event == "PLAYER_ENTERING_WORLD" then
-        inBoss = nil
-        ToProxy("HELLO")
-        return
+        if exact then EmptyBoss() else CheckProxy() end
     elseif event == "CHAT_MSG_ADDON" then
-        if prefix ~= "JP" or message ~= "BOSS\tOK" then return end
-        exact = true
+        -- (the next frame: BossSlot has read the proxy's answer by then)
+        if prefix == "JP" then C_Timer.After(0, CheckProxy) end
+    else
+        Refresh()
     end
-    Setup()
-    if exact then HideBossFrame() end
-    if header then ns.Layout() end -- (the buttons follow the list again)
 end)
-C_ChatInfo.RegisterAddonMessagePrefix("JP")
 
 ---------------------------------------------------------------------------
 -- Raid markers

@@ -13,6 +13,7 @@ libs\LibClassicDurations\core.lua
 libs\LibClassicDurations\classAbilities.lua
 libs\LibClassicDurations\diminishingReturns.lua
 libs\LibClassicDurations\npcAbilities.lua
+libs\BossSlot.lua
 
 Core.lua
 Frames.lua
