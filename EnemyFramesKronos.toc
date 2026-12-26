@@ -2,7 +2,7 @@
 ## Title: Enemy Frames (Kronos)
 ## Notes: Raid frames for the enemies you're fighting: health, name, and a mark on the ones attacking you. Port of Enemy Frames 1.4.0 to the 1.14.2 client on a 1.12.1 server.
 ## Author: Krelock (original), ported for 1.14.2
-## Version: 1.4.0-kronos.1
+## Version: 1.5.0
 ## SavedVariables: EnemyFramesKronosDB
 
 libs\LibStub.lua

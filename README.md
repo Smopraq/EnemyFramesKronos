@@ -6,7 +6,7 @@ for playing on **Kronos** (a 1.12.1 server) through jimsproxy (a HermesProxy for
 It shows a raid-frame style bar for every enemy you are fighting: health, name, casts, debuffs and
 cooldowns, with click-to-target that works in combat.
 
-Version: `1.4.0-kronos.1` (from `EnemyFramesKronos.toc`).
+Version: `1.5.0` (from `EnemyFramesKronos.toc`).
 
 ## Screenshots
 
