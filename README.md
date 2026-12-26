@@ -86,8 +86,8 @@ in the settings. The frames can't be moved in combat.
 
 These were tested and cannot be worked around from an addon:
 
-- **Same-name enemies**: `/targetexact` always picks the closest one with that name. Clicking twice
-  does not cycle.
+- **Same-name enemies**: Without the proxy patch, a click targets the closest enemy when
+  several have the same name. With the patch it targets the exact one. Clicking twice does not cycle.
 - Enemies that appear mid-fight get a gray name; their click works once combat ends (secure
   buttons can only be set up out of combat).
 - Nameplate unit tokens can't be used for targeting, and nameplates can't be measured on screen.
